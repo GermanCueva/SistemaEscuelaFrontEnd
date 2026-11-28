@@ -274,7 +274,7 @@ const handleSubmit = async (e) => {
               const fullLogoUrl = logoPath
                 ? logoPath.startsWith('http')
                   ? logoPath
-                  : `${baseUrl}/${logoPath}`
+                  : `${baseUrl}/${logoPath.replace(/^\/+/, '')}`
                 : null;
 
               const locObj = localidades.find(
