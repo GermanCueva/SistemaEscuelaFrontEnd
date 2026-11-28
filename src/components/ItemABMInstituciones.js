@@ -1,27 +1,41 @@
-import React, { useState, useEffect } from 'react';
-import { Building2, Edit, Plus, Upload, Image as ImageIcon } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Building2, Edit, Plus, Upload, Image as ImageIcon, Trash2 } from 'lucide-react';
+import { toast } from 'react-toastify';
+import Swal from 'sweetalert2';
+
+
+const INITIAL_FORM_STATE = {
+  entidadeducativa: '',
+  cuit: '',
+  cue: '',
+  direccion: '',
+  numero: '',
+  cp: '',
+  localidad: '',
+  provincia: '',
+  pais: '',
+  correo: '',
+  telefono: '',
+  apoderado: '',
+  logo: null
+};
 
 export const ABMEntidadesEducativas = () => {
   const [instituciones, setInstituciones] = useState([]);
   const [localidades, setLocalidades] = useState([]);
   const [provincias, setProvincias] = useState([]);
-  const [departamentos, setDepartamentos] = useState([]);
   const [paises, setPaises] = useState([]);
 
-  const [selectedInst, setSelectedInst] = useState(null); // Objeto cargado en el formulario
+  const [selectedInst, setSelectedInst] = useState(null);
   const [logoFile, setLogoFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState('');
 
   const token = localStorage.getItem('token');
   const baseUrl = process.env.REACT_APP_API_URL || '';
 
-  // 1. Cargar Instituciones y Catálogos de Geografía al montar
-  useEffect(() => {
-    fetchInstituciones();
-    fetchCatalogos();
-  }, []);
 
-  const fetchInstituciones = async () => {
+
+  const fetchInstituciones = useCallback(async () => {
     try {
       const res = await fetch(`${baseUrl}/api/escuela/todas`, {
         headers: { ...(token ? { 'Authorization': `Bearer ${token}` } : {}) }
@@ -33,30 +47,44 @@ export const ABMEntidadesEducativas = () => {
     } catch (err) {
       console.error('Error cargando instituciones:', err);
     }
-  };
+  }, [baseUrl, token]);
 
-  const fetchCatalogos = async () => {
+  const fetchCatalogos = useCallback(async () => {
     const headers = { ...(token ? { 'Authorization': `Bearer ${token}` } : {}) };
-    
-    // Peticiones paralelas para traer nombres de geografía
+
+    // Cargar Localidades
     try {
-      const [resLoc, resProv, resDep, resPais] = await Promise.all([
-        fetch(`${baseUrl}/api/localidades`, { headers }).catch(() => null),
-        fetch(`${baseUrl}/api/provincias`, { headers }).catch(() => null),
-        fetch(`${baseUrl}/api/departamentos`, { headers }).catch(() => null),
-        fetch(`${baseUrl}/api/nacionalidades`, { headers }).catch(() => null)
-      ]);
-
-      if (resLoc && resLoc.ok) setLocalidades(await resLoc.json());
-      if (resProv && resProv.ok) setProvincias(await resProv.json());
-      if (resDep && resDep.ok) setDepartamentos(await resDep.json());
-      if (resPais && resPais.ok) setPaises(await resPais.json());
+      const resLoc = await fetch(`${baseUrl}/api/localidades`, { headers });
+      if (resLoc.ok) {
+        const data = await resLoc.json();
+        setLocalidades(Array.isArray(data) ? data : (data?.data || []));
+      }
     } catch (err) {
-      console.error('Error cargando catálogos geográficos:', err);
+      console.error('Error localidades:', err);
     }
-  };
 
-  // Manejar cambio de campos del formulario
+    // Cargar Provincias
+    try {
+      const resProv = await fetch(`${baseUrl}/api/provincias`, { headers });
+      if (resProv.ok) {
+        const data = await resProv.json();
+        setProvincias(Array.isArray(data) ? data : (data?.data || []));
+      }
+    } catch (err) {
+      console.error('Error provincias:', err);
+    }
+
+    try {
+      const resPais = await fetch(`${baseUrl}/api/paises`, { headers });
+      if (resPais.ok) {
+        const data = await resPais.json();
+        setPaises(Array.isArray(data) ? data : (data?.data || []));
+      }
+    } catch (err) {
+      console.error('Error paises:', err);
+    }
+  }, [baseUrl, token]);
+
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setSelectedInst((prev) => ({
@@ -65,74 +93,163 @@ export const ABMEntidadesEducativas = () => {
     }));
   };
 
-  // Manejar selección de nueva imagen de logo
   const handleImageChange = (e) => {
     const file = e.target.files[0];
     if (file) {
       setLogoFile(file);
-      setPreviewUrl(URL.createObjectURL(file)); // Previsualización inmediata
+      setPreviewUrl(URL.createObjectURL(file));
     }
   };
 
-  // Cargar una institución para editar
-  const handleEdit = (inst) => {
-    setSelectedInst(inst);
+  const handleNew = () => {
+    setSelectedInst({ ...INITIAL_FORM_STATE });
     setLogoFile(null);
-    setPreviewUrl(''); // Reset de previsualización temporal
+    setPreviewUrl('');
   };
 
-  // Guardar / Actualizar
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!selectedInst) return;
+  const handleEdit = (inst) => {
+    setSelectedInst({
+      ...inst,
+      direccion: inst.direccion || inst.domicilio || '',
+      correo: inst.correo || inst.email || '',
+      cp: inst.cp || inst.codigo_postal || '',
+      pais: inst.pais || inst.id_pais || ''
+    });
+    setLogoFile(null);
+    setPreviewUrl('');
+  };
 
-    try {
-      const formDataToSend = new FormData();
-      Object.keys(selectedInst).forEach((key) => {
-        if (selectedInst[key] !== null && selectedInst[key] !== undefined) {
-          formDataToSend.append(key, selectedInst[key]);
-        }
-      });
+  const handleDelete = async (inst) => {
+  const id = inst.identidadeducativa || inst.id_establecimiento;
+  if (!id) return;
 
-      if (logoFile) {
-        formDataToSend.append('logo', logoFile);
+const result = await Swal.fire({
+    title: '¿Eliminar institución?',
+    html: `¿Estás seguro de que deseas eliminar la institución <strong>"${inst.entidadeducativa}"</strong>?<br><span style="font-size: 0.85rem; color: #64748b;">Esta acción no se puede deshacer.</span>`,
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonColor: '#dc2626', // Rojo (red-600)
+    cancelButtonColor: '#64748b',  // Gris (slate-500)
+    confirmButtonText: 'Sí, eliminar',
+    cancelButtonText: 'Cancelar',
+    reverseButtons: true
+  });
+
+  if (!result.isConfirmed) return;
+
+  try {
+    const res = await fetch(`${baseUrl}/api/escuela/${id}`, {
+      method: 'DELETE',
+      headers: {
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
       }
+    });
 
-      const id = selectedInst.identidadeducativa || selectedInst.id_establecimiento;
-      const url = id ? `${baseUrl}/api/escuela/${id}` : `${baseUrl}/api/escuela`;
-      const method = id ? 'PUT' : 'POST';
+    if (res.ok) {
+      toast.success('Institución eliminada correctamente');
+      fetchInstituciones();
 
-      const res = await fetch(url, {
-        method,
-        headers: {
-          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-        },
-        body: formDataToSend
-      });
-
-      if (res.ok) {
-        alert('Institución guardada correctamente');
-        fetchInstituciones();
+      // Si el usuario tenía abierto el formulario editando esta misma institución, lo cerramos
+      const selectedId = selectedInst?.identidadeducativa || selectedInst?.id_establecimiento;
+      if (String(selectedId) === String(id)) {
         setSelectedInst(null);
         setLogoFile(null);
         setPreviewUrl('');
-      } else {
-        alert('Error al guardar la institución');
       }
-    } catch (err) {
-      console.error('Error al guardar:', err);
+    } else {
+      const errorData = await res.json().catch(() => ({}));
+      toast.error(errorData.error || errorData.message || 'Error al eliminar la institución');
     }
-  };
+  } catch (err) {
+    console.error('Error al eliminar:', err);
+    toast.error('No se pudo conectar con el servidor');
+  }
+};
+
+const handleSubmit = async (e) => {
+  e.preventDefault();
+  if (!selectedInst) return;
+
+  try {
+    let logoFinal = selectedInst.logo || null;
+
+    // 1. Si hay imagen nueva, la subimos primero (igual que en Usuarios)
+    if (logoFile) {
+      const formImg = new FormData();
+      formImg.append('imagen', logoFile); // mismo fieldname 'imagen' que en routerApiUsuarios.js
+
+      const resImg = await fetch(`${baseUrl}/api/escuela/upload-logo`, {
+        method: 'POST',
+        headers: {
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
+        body: formImg
+      });
+
+      if (resImg.ok) {
+        const dataImg = await resImg.json();
+        logoFinal = dataImg.url || dataImg.imagenUrl || dataImg.ruta || dataImg;
+      }
+    }
+
+    // 2. Enviamos los datos como JSON normal a POST / PUT
+    const payload = {
+      ...selectedInst,
+      logo: logoFinal
+    };
+
+    const id = selectedInst.identidadeducativa || selectedInst.id_establecimiento;
+    const url = id ? `${baseUrl}/api/escuela/${id}` : `${baseUrl}/api/escuela`;
+    const method = id ? 'PUT' : 'POST';
+
+    const res = await fetch(url, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+      },
+      body: JSON.stringify(payload)
+    });
+
+    if (res.ok) {
+      toast.success(id ? 'Institución actualizada correctamente' : 'Institución creada correctamente');
+      fetchInstituciones();
+      setSelectedInst(null);
+      setLogoFile(null);
+      setPreviewUrl('');
+    } else {
+      const errorData = await res.json().catch(() => ({}));
+      toast.error(errorData.error || errorData.message || 'Error al guardar la institución');
+    }
+  } catch (err) {
+    console.error('Error al guardar:', err);
+  }
+};
+
+  useEffect(() => {
+    fetchInstituciones();
+    fetchCatalogos();
+  }, [fetchInstituciones, fetchCatalogos]);
+
+  const esEdicion = Boolean(selectedInst?.identidadeducativa || selectedInst?.id_establecimiento);
 
   return (
     <div className="p-6 bg-slate-50 min-h-screen space-y-6">
       
-      {/* 1. LISTA DE INSTITUCIONES (CON COLUMNA DE LOGO) */}
+      {/* 1. LISTA DE INSTITUCIONES */}
       <div className="bg-white rounded-xl shadow border overflow-hidden">
         <div className="p-4 bg-slate-100 border-b flex justify-between items-center">
           <h2 className="font-bold text-slate-800 flex items-center gap-2">
             <Building2 className="w-5 h-5 text-indigo-600" /> Instituciones Educativas
           </h2>
+
+          <button
+            type="button"
+            onClick={handleNew}
+            className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 shadow-sm transition-colors"
+          >
+            <Plus className="w-4 h-4" /> Nueva Institución
+          </button>
         </div>
 
         <table className="w-full text-left text-sm text-slate-600">
@@ -150,11 +267,25 @@ export const ABMEntidadesEducativas = () => {
             {instituciones.map((inst) => {
               const id = inst.identidadeducativa || inst.id_establecimiento;
               const logoPath = inst.logo || inst.imagen_url || inst.url_logo;
-              const fullLogoUrl = logoPath ? (logoPath.startsWith('http') ? logoPath : `${baseUrl}/${logoPath}`) : null;
+              const fullLogoUrl = logoPath
+                ? logoPath.startsWith('http')
+                  ? logoPath
+                  : `${baseUrl}/${logoPath}`
+                : null;
+
+              const locObj = localidades.find(
+                (l) => String(l.id_localidad) === String(inst.localidad || inst.id_localidad)
+              );
+              const provObj = provincias.find(
+                (p) => String(p.id_provincia) === String(inst.provincia || inst.id_provincia)
+              );
+
+              const nombreLocalidad = locObj?.nombre || locObj?.localidad || inst.localidad || '-';
+              const nombreProvincia =
+                provObj?.nombre || provObj?.provincia || provObj?.descripcion || inst.provincia || '-';
 
               return (
                 <tr key={id} className="hover:bg-slate-50">
-                  {/* COLUMNA LOGO */}
                   <td className="px-4 py-3">
                     {fullLogoUrl ? (
                       <img
@@ -169,20 +300,34 @@ export const ABMEntidadesEducativas = () => {
                     )}
                   </td>
                   <td className="px-4 py-3 font-semibold text-slate-800">{inst.entidadeducativa}</td>
-                  <td className="px-4 py-3 text-xs">{inst.cuit} / {inst.cue}</td>
                   <td className="px-4 py-3 text-xs">
-                    {inst.nombre || inst.id_localidad || '-'}, {inst.nombre || inst.id_provincia || '-'}
+                    {inst.cuit || '-'} / {inst.cue || '-'}
+                  </td>
+                  <td className="px-4 py-3 text-xs">
+                    {nombreLocalidad}, {nombreProvincia}
                   </td>
                   <td className="px-4 py-3 text-xs">{inst.telefono || '-'}</td>
-                  <td className="px-4 py-3 text-right">
-                    <button
-                      onClick={() => handleEdit(inst)}
-                      className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg border border-blue-200"
-                      title="Editar"
-                    >
-                      <Edit className="w-4 h-4" />
-                    </button>
-                  </td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="flex justify-end items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleEdit(inst)}
+                          className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg border border-blue-200 transition-colors"
+                          title="Editar"
+                        >
+                          <Edit className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(inst)}
+                          className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg border border-red-200 transition-colors"
+                          title="Eliminar"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </td>
                 </tr>
               );
             })}
@@ -193,9 +338,20 @@ export const ABMEntidadesEducativas = () => {
       {/* 2. FORMULARIO DE EDICIÓN / ALTA */}
       {selectedInst && (
         <form onSubmit={handleSubmit} className="bg-white rounded-xl shadow border p-6 space-y-6">
-          <h3 className="text-lg font-bold text-slate-800 border-b pb-2">
-            Editar Institución: {selectedInst.entidadeducativa}
-          </h3>
+          <div className="flex justify-between items-center border-b pb-2">
+            <h3 className="text-lg font-bold text-slate-800">
+              {esEdicion
+                ? `Editar Institución: ${selectedInst.entidadeducativa}`
+                : 'Nueva Institución Educativa'}
+            </h3>
+            <span
+              className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+                esEdicion ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'
+              }`}
+            >
+              {esEdicion ? 'Modo Edición' : 'Alta Nueva'}
+            </span>
+          </div>
 
           {/* DATOS PRINCIPALES + PREVISUALIZACIÓN DE LOGO */}
           <div className="space-y-4">
@@ -213,14 +369,17 @@ export const ABMEntidadesEducativas = () => {
                 />
               </div>
 
-              {/* SECCIÓN PREVISUALIZACIÓN DE LOGO */}
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Logo Institucional</label>
                 <div className="flex items-center gap-3 border p-2 rounded-lg bg-slate-50">
-                  {/* Vista Previa de Imagen (Nueva o Existente) */}
                   {previewUrl || selectedInst.logo ? (
                     <img
-                      src={previewUrl || (selectedInst.logo?.startsWith('http') ? selectedInst.logo : `${baseUrl}/${selectedInst.logo}`)}
+                      src={
+                        previewUrl ||
+                        (selectedInst.logo?.startsWith('http')
+                          ? selectedInst.logo
+                          : `${baseUrl}/${selectedInst.logo}`)
+                      }
                       alt="Preview Logo"
                       className="w-12 h-12 object-contain rounded border bg-white p-1"
                     />
@@ -267,7 +426,7 @@ export const ABMEntidadesEducativas = () => {
             </div>
           </div>
 
-          {/* DOMICILIO Y GEOGRAFÍA (COMBOS CON NOMBRES) */}
+          {/* DOMICILIO Y GEOGRAFÍA (SIN DEPARTAMENTO) */}
           <div className="space-y-4 pt-4 border-t">
             <h4 className="text-xs font-bold text-indigo-600 uppercase tracking-wider">Domicilio y Geografía</h4>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -275,8 +434,8 @@ export const ABMEntidadesEducativas = () => {
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Dirección</label>
                 <input
                   type="text"
-                  name="domicilio"
-                  value={selectedInst.domicilio || selectedInst.direccion || ''}
+                  name="direccion"
+                  value={selectedInst.direccion || ''}
                   onChange={handleInputChange}
                   className="w-full border rounded-lg p-2 text-sm"
                 />
@@ -297,57 +456,31 @@ export const ABMEntidadesEducativas = () => {
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Código Postal</label>
                 <input
                   type="text"
-                  name="codigo_postal"
+                  name="cp"
                   value={selectedInst.cp || ''}
                   onChange={handleInputChange}
                   className="w-full border rounded-lg p-2 text-sm"
                 />
               </div>
 
-              {/* SELECT LOCALIDAD */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Localidad</label>
-                <select
-                  name="localidad"
-                  value={selectedInst.localidad || selectedInst.id_localidad || ''}
-                  onChange={handleInputChange}
-                  className="w-full border rounded-lg p-2 text-sm bg-white"
-                >
-                  <option value="">Seleccione localidad...</option>
-                  {localidades.map((loc) => {
-                    const id = loc.id_localidad; // ID primario de la tabla localidades
-                    const nombre = loc.nombre;   // Nombre de la localidad
-                    return (
-                      <option key={id} value={id}>
-                        {nombre}
+              <div className="md:col-span-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Localidad</label>
+                  <select
+                    name="localidad"
+                    value={selectedInst.localidad || selectedInst.id_localidad || ''}
+                    onChange={handleInputChange}
+                    className="w-full border rounded-lg p-2 text-sm bg-white"
+                  >
+                    <option value="">Seleccione localidad...</option>
+                    {localidades.map((loc) => (
+                      <option key={loc.id_localidad} value={loc.id_localidad}>
+                        {loc.nombre || loc.localidad}
                       </option>
-                    );
-                  })}
-                </select>
-              </div>
+                    ))}
+                  </select>
+                </div>
 
-              {/* SELECT DEPARTAMENTO */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Departamento</label>
-                <select
-                  name="departamento"
-                  value={selectedInst.departamento || selectedInst.id_departamento || ''}
-                  onChange={handleInputChange}
-                  className="w-full border rounded-lg p-2 text-sm bg-white"
-                >
-                  <option value="">Seleccione departamento...</option>
-                  {departamentos.map((dep) => {
-                    const id = dep.id_departamento; // ID primario de la tabla departamentos
-                    const nombre = dep.nombre;          // Nombre del departamento
-                    return (
-                      <option key={id} value={id}>
-                        {nombre}
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-                {/* SELECT PROVINCIA */}
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">Provincia</label>
                   <select
@@ -357,19 +490,14 @@ export const ABMEntidadesEducativas = () => {
                     className="w-full border rounded-lg p-2 text-sm bg-white"
                   >
                     <option value="">Seleccione provincia...</option>
-                    {provincias.map((prov) => {
-                      const id = prov.id_provincia; // ID primario de la tabla provincias
-                      const nombre = prov.nombre || prov.provincia; // Nombre de la provincia
-                      return (
-                        <option key={id} value={id}>
-                          {nombre}
-                        </option>
-                      );
-                    })}
+                    {provincias.map((prov) => (
+                      <option key={prov.id_provincia} value={prov.id_provincia}>
+                        {prov.nombre || prov.provincia || prov.descripcion}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
-                    {/* SELECT PAÍS */}
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">País</label>
                   <select
@@ -380,16 +508,23 @@ export const ABMEntidadesEducativas = () => {
                   >
                     <option value="">Seleccione país...</option>
                     {paises.map((p) => {
-                      const id = p.id_pais; // ID primario de la tabla pais
-                      const nombre = p.nombre || p.pais; // Nombre del país
+                      const idPais = p.id_pais ?? p.id_nacionalidad ?? p.id;
+                      const nombrePais =
+                        p.nombre ||
+                        p.pais ||
+                        p.nacionalidad ||
+                        p.descripcion ||
+                        Object.values(p).find((val) => typeof val === 'string' && isNaN(val));
+
                       return (
-                        <option key={id} value={id}>
-                          {nombre}
+                        <option key={idPais} value={idPais}>
+                          {nombrePais}
                         </option>
                       );
                     })}
                   </select>
                 </div>
+              </div>
             </div>
           </div>
 
@@ -401,8 +536,8 @@ export const ABMEntidadesEducativas = () => {
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Correo Electrónico</label>
                 <input
                   type="email"
-                  name="email"
-                  value={selectedInst.email || ''}
+                  name="correo"
+                  value={selectedInst.correo || ''}
                   onChange={handleInputChange}
                   className="w-full border rounded-lg p-2 text-sm"
                 />
@@ -436,7 +571,11 @@ export const ABMEntidadesEducativas = () => {
           <div className="flex justify-end gap-2 pt-4 border-t">
             <button
               type="button"
-              onClick={() => { setSelectedInst(null); setPreviewUrl(''); }}
+              onClick={() => {
+                setSelectedInst(null);
+                setLogoFile(null);
+                setPreviewUrl('');
+              }}
               className="px-4 py-2 border rounded-lg text-sm text-slate-600 hover:bg-slate-50"
             >
               Cancelar
@@ -445,7 +584,7 @@ export const ABMEntidadesEducativas = () => {
               type="submit"
               className="px-4 py-2 bg-indigo-600 text-white font-semibold rounded-lg text-sm hover:bg-indigo-700 shadow"
             >
-              Guardar
+              {esEdicion ? 'Guardar Cambios' : 'Crear Institución'}
             </button>
           </div>
         </form>
