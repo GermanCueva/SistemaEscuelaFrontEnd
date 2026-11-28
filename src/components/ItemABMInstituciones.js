@@ -174,23 +174,27 @@ const handleSubmit = async (e) => {
     let logoFinal = selectedInst.logo || null;
 
     // 1. Si hay imagen nueva, la subimos primero (igual que en Usuarios)
-    if (logoFile) {
-      const formImg = new FormData();
-      formImg.append('imagen', logoFile); // mismo fieldname 'imagen' que en routerApiUsuarios.js
+  if (logoFile) {
+  const formImg = new FormData();
+  formImg.append('imagen', logoFile);
 
-      const resImg = await fetch(`${baseUrl}/api/escuela/upload-logo`, {
-        method: 'POST',
-        headers: {
-          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-        },
-        body: formImg
-      });
+  const resImg = await fetch(`${baseUrl}/api/escuela/upload-logo`, {
+    method: 'POST',
+    headers: {
+      ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+    },
+    body: formImg
+  });
 
-      if (resImg.ok) {
-        const dataImg = await resImg.json();
-        logoFinal = dataImg.url || dataImg.imagenUrl || dataImg.ruta || dataImg;
-      }
-    }
+  if (!resImg.ok) {
+    const errImg = await resImg.json().catch(() => ({}));
+    toast.error(errImg.error || `Error al subir la imagen (${resImg.status})`);
+    return; // Detiene el guardado para no mostrar el toast verde falso
+  }
+
+  const dataImg = await resImg.json();
+  logoFinal = dataImg.url || dataImg.imagenUrl || dataImg.ruta || dataImg;
+}
 
     // 2. Enviamos los datos como JSON normal a POST / PUT
     const payload = {
