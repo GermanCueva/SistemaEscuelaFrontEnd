@@ -237,6 +237,13 @@ const handleSubmit = async (e) => {
 
   const esEdicion = Boolean(selectedInst?.identidadeducativa || selectedInst?.id_establecimiento);
 
+const getLogoUrl = (logoPath) => {
+  if (!logoPath) return null;
+  if (logoPath.startsWith('http') || logoPath.startsWith('blob:')) return logoPath;
+  const cleanPath = logoPath.replace(/^\/+/, '');
+  return `${baseUrl}/${cleanPath}`;
+};
+
   return (
     <div className="p-6 bg-slate-50 min-h-screen space-y-6">
       
@@ -271,11 +278,7 @@ const handleSubmit = async (e) => {
             {instituciones.map((inst) => {
               const id = inst.identidadeducativa || inst.id_establecimiento;
               const logoPath = inst.logo || inst.imagen_url || inst.url_logo;
-              const fullLogoUrl = logoPath
-                ? logoPath.startsWith('http')
-                  ? logoPath
-                  : `${baseUrl}/${logoPath.replace(/^\/+/, '')}`
-                : null;
+              const fullLogoUrl = getLogoUrl(logoPath);
 
               const locObj = localidades.find(
                 (l) => String(l.id_localidad) === String(inst.localidad || inst.id_localidad)
@@ -377,16 +380,11 @@ const handleSubmit = async (e) => {
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Logo Institucional</label>
                 <div className="flex items-center gap-3 border p-2 rounded-lg bg-slate-50">
                   {previewUrl || selectedInst.logo ? (
-                    <img
-                      src={
-                        previewUrl ||
-                        (selectedInst.logo?.startsWith('http')
-                          ? selectedInst.logo
-                          : `${baseUrl}/${selectedInst.logo}`)
-                      }
-                      alt="Preview Logo"
-                      className="w-12 h-12 object-contain rounded border bg-white p-1"
-                    />
+                  <img
+                    src={previewUrl || getLogoUrl(selectedInst.logo)}
+                    alt="Preview Logo"
+                    className="w-12 h-12 object-contain rounded border bg-white p-1"
+                  />
                   ) : (
                     <div className="w-12 h-12 rounded border bg-slate-200 flex items-center justify-center text-slate-400">
                       <ImageIcon className="w-6 h-6" />
