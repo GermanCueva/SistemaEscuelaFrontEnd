@@ -8,8 +8,20 @@ const ItemSeleccionInstitucion = () => {
   const navigate = useNavigate();
   const [seleccionando, setSeleccionando] = useState(null);
   const [error, setError] = useState(null);
+  const [imgErrors, setImgErrors] = useState({});
 
   const entidades = user?.entidades || [];
+
+  const baseUrl =
+    process.env.REACT_APP_API_URL ||
+    (window.location.hostname === "localhost" ? "http://localhost:8080" : "");
+
+  const getLogoUrl = (logoPath) => {
+    if (!logoPath) return null;
+    if (logoPath.startsWith("http") || logoPath.startsWith("blob:")) return logoPath;
+    const cleanPath = logoPath.replace(/^\/+/, "");
+    return `${baseUrl}/${cleanPath}`;
+  };
 
   const handleSeleccionar = async (entidad) => {
     setError(null);
@@ -54,6 +66,9 @@ const ItemSeleccionInstitucion = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
         {entidades.map((entidad) => {
           const cargando = seleccionando === entidad.identidadeducativa;
+          const logoUrl = getLogoUrl(entidad.logo);
+          const falloImagen = imgErrors[entidad.identidadeducativa];
+
           return (
             <button
               key={entidad.identidadeducativa}
@@ -63,14 +78,17 @@ const ItemSeleccionInstitucion = () => {
               className="group flex flex-col items-center text-center bg-white border border-gray-200 rounded-2xl p-6 shadow-sm hover:shadow-lg hover:border-blue-400 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
             >
               <div className="w-24 h-24 mb-4 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center overflow-hidden">
-                {entidad.logo ? (
+                {logoUrl && !falloImagen ? (
                   <img
-                    src={entidad.logo}
+                    src={logoUrl}
                     alt={entidad.entidadeducativa}
                     className="max-w-full max-h-full object-contain"
-                    onError={(e) => {
-                      e.currentTarget.style.display = "none";
-                    }}
+                    onError={() =>
+                      setImgErrors((prev) => ({
+                        ...prev,
+                        [entidad.identidadeducativa]: true,
+                      }))
+                    }
                   />
                 ) : (
                   <School className="w-12 h-12 text-blue-500" />
