@@ -17,6 +17,7 @@ import { saveAs } from 'file-saver';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { useAuth } from '../context/AuthContext';
+import ItemReporteAfectacionesDebito from './ItemReporteAfectacionesDebito';
 
 // Catálogo de reportes dinámicos configurados en PostgreSQL (fn_obtener_listado)
 const CATALOGO_REPORTES = [
@@ -37,6 +38,18 @@ const CATALOGO_REPORTES = [
     nombre: 'Ranking de Morosidad (Cuotas Adeudadas)',
     descripcion: 'Alumnos que adeudan cuotas, detalle de períodos vencidos y contacto del tutor.',
     icono: AlertTriangle
+  },
+  {
+    id: 'CUADRO_CONTROL_MENSUAL',
+    nombre: 'Cuadro de control mensual',
+    descripcion: 'Resumen mensual de cargos generados, pagos recibidos y estado de cuotas.',
+    icono: Calendar
+  },
+  {
+    id: 'AFECTACIONES_ARCHIVOS_DEBITO',
+    nombre: 'Afectaciones archivos débito automático',
+    descripcion: 'Detalle de archivos de débito automático aceptados y rechazados por año y cuota.',
+    icono: FileText
   }
 ];
 
@@ -62,6 +75,8 @@ export default function ItemReportes() {
 
   // Selección de reporte activo
   const [tipoReporte, setTipoReporte] = useState('SALDO_POR_ANIO_MES');
+  const esCuadroControlMensual = tipoReporte === 'CUADRO_CONTROL_MENSUAL';
+  const esAfectacionesDebito = tipoReporte === 'AFECTACIONES_ARCHIVOS_DEBITO';
 
   // Filtros dinámicos
   const [filtros, setFiltros] = useState({
@@ -118,9 +133,13 @@ export default function ItemReportes() {
         identidadeducativa: user?.identidadeducativa
       };
 
-      if (filtros.curso_id) payloadFiltros.curso_id = Number(filtros.curso_id);
+      if (!esCuadroControlMensual && filtros.curso_id) {
+        payloadFiltros.curso_id = Number(filtros.curso_id);
+      }
 
-      if (tipoReporte === 'SALDO_POR_ANIO_MES') {
+      if (esCuadroControlMensual) {
+        if (filtros.anio) payloadFiltros.anio = Number(filtros.anio);
+      } else if (tipoReporte === 'SALDO_POR_ANIO_MES') {
         if (filtros.anio) payloadFiltros.anio = Number(filtros.anio);
         if (filtros.mes !== '') payloadFiltros.mes = Number(filtros.mes);
         if (filtros.solo_deudores) payloadFiltros.solo_deudores = true;
@@ -159,11 +178,26 @@ export default function ItemReportes() {
     }
   };
 
+  const handleLimpiar = () => {
+    setFiltros({
+      anio: anioActual,
+      mes: '',
+      solo_deudores: false,
+      min_cuotas: 1,
+      curso_id: ''
+    });
+    setDatosReporte([]);
+    setBusqueda('');
+    setError(null);
+    setPaginaActual(1);
+  };
+
   // Filtrado en vivo por texto de búsqueda
   const datosFiltrados = useMemo(() => {
     if (!busqueda.trim()) return datosReporte;
     const q = busqueda.toLowerCase();
     return datosReporte.filter(item => 
+      (item.mes && String(item.mes).toLowerCase().includes(q)) ||
       (item.alumno_nombre && item.alumno_nombre.toLowerCase().includes(q)) ||
       (item.documento && String(item.documento).includes(q)) ||
       (item.legajo && String(item.legajo).toLowerCase().includes(q)) ||
@@ -210,7 +244,24 @@ export default function ItemReportes() {
     const workbook = new ExcelJS.Workbook();
     const worksheet = workbook.addWorksheet('Reporte');
 
-    if (tipoReporte === 'SALDO_POR_ANIO_MES') {
+    if (esCuadroControlMensual) {
+      worksheet.columns = [
+        { header: 'Mes', key: 'mes', width: 18 },
+        { header: 'Cuotas generadas', key: 'cuotas_generadas', width: 18 },
+        { header: 'Inscripciones generadas', key: 'inscripciones_generadas', width: 22 },
+        { header: 'Cargos generados total', key: 'cargos_total', width: 22 },
+        { header: 'Transferencia', key: 'transferencia', width: 16 },
+        { header: 'Débito automático', key: 'debito_automatico', width: 20 },
+        { header: 'Crédito', key: 'credito', width: 14 },
+        { header: 'Posnet', key: 'posnet', width: 14 },
+        { header: 'Depósito', key: 'deposito', width: 14 },
+        { header: 'Cuotas pagas total', key: 'pagos_total', width: 20 },
+        { header: 'Generadas', key: 'impagas_generadas', width: 14 },
+        { header: 'Liquidadas', key: 'impagas_liquidadas', width: 14 },
+        { header: 'Rechazadas', key: 'impagas_rechazadas', width: 14 },
+        { header: 'Cuotas impagas total', key: 'impagas_total', width: 20 }
+      ];
+    } else if (tipoReporte === 'SALDO_POR_ANIO_MES') {
       worksheet.columns = [
         { header: 'Año', key: 'anio', width: 10 },
         { header: 'Mes', key: 'mes', width: 8 },
@@ -286,7 +337,25 @@ export default function ItemReportes() {
     let rows = [];
     let columnStyles = {};
 
-    if (tipoReporte === 'SALDO_POR_ANIO_MES') {
+    if (esCuadroControlMensual) {
+      columns = [
+        { header: 'Mes', dataKey: 'mes' },
+        { header: 'Cuotas gen.', dataKey: 'cuotas_generadas' },
+        { header: 'Inscrip.', dataKey: 'inscripciones_generadas' },
+        { header: 'Cargos total', dataKey: 'cargos_total' },
+        { header: 'Transferencia', dataKey: 'transferencia' },
+        { header: 'Débito auto.', dataKey: 'debito_automatico' },
+        { header: 'Crédito', dataKey: 'credito' },
+        { header: 'Posnet', dataKey: 'posnet' },
+        { header: 'Depósito', dataKey: 'deposito' },
+        { header: 'Pagos total', dataKey: 'pagos_total' },
+        { header: 'Generadas', dataKey: 'impagas_generadas' },
+        { header: 'Liquidadas', dataKey: 'impagas_liquidadas' },
+        { header: 'Rechazadas', dataKey: 'impagas_rechazadas' },
+        { header: 'Impagas total', dataKey: 'impagas_total' }
+      ];
+      rows = datosFiltrados.map(item => ({ ...item }));
+    } else if (tipoReporte === 'SALDO_POR_ANIO_MES') {
       columns = [
         { header: 'Año', dataKey: 'anio' },
         { header: 'Mes', dataKey: 'mes' },
@@ -436,7 +505,11 @@ export default function ItemReportes() {
         <div>
           <h1 className="text-xl font-bold text-gray-800 flex items-center gap-2">
             <FileText className="text-blue-600" size={24} />
-            Módulo de Reportes y Listados
+            {esCuadroControlMensual
+              ? 'Cuadro de control mensual'
+              : esAfectacionesDebito
+                ? 'Afectaciones archivos débito automático'
+                : 'Módulo de Reportes y Listados'}
           </h1>
           <p className="text-sm text-gray-500 mt-1">
             {reporteActualInfo?.descripcion}
@@ -451,6 +524,9 @@ export default function ItemReportes() {
             onChange={(e) => {
               setTipoReporte(e.target.value);
               setDatosReporte([]);
+              setBusqueda('');
+              setError(null);
+              setPaginaActual(1);
             }}
             className="w-full md:w-80 bg-gray-50 border border-gray-300 rounded-lg px-3 py-2 text-sm font-semibold text-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none cursor-pointer"
           >
@@ -463,8 +539,10 @@ export default function ItemReportes() {
         </div>
       </div>
 
+      {esAfectacionesDebito && <ItemReporteAfectacionesDebito user={user} />}
+
       {/* Formulario de Parámetros Dinámicos según el tipo de listado */}
-      <form onSubmit={handleConsultar} className="bg-white p-5 rounded-xl shadow-sm border border-gray-200 space-y-4">
+      {!esAfectacionesDebito && <form onSubmit={handleConsultar} className="bg-white p-5 rounded-xl shadow-sm border border-gray-200 space-y-4">
         <div className="flex items-center gap-2 pb-3 border-b border-gray-100 text-sm font-semibold text-gray-700">
           <Filter size={18} className="text-blue-600" />
           Parámetros para: <span className="text-blue-700 font-bold">{reporteActualInfo?.nombre}</span>
@@ -472,7 +550,7 @@ export default function ItemReportes() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Parámetro Año (para SALDO_POR_ANIO_MES o límite de año en CUOTAS_ADEUDADAS) */}
-          {(tipoReporte === 'SALDO_POR_ANIO_MES' || tipoReporte === 'CUOTAS_ADEUDADAS') && (
+          {(esCuadroControlMensual || tipoReporte === 'SALDO_POR_ANIO_MES' || tipoReporte === 'CUOTAS_ADEUDADAS') && (
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1 flex items-center gap-1">
                 <Calendar size={14} className="text-gray-500" />
@@ -483,7 +561,7 @@ export default function ItemReportes() {
                 onChange={(e) => setFiltros({ ...filtros, anio: e.target.value })}
                 className="w-full bg-gray-50 border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none"
               >
-                <option value="">-- Todos los años --</option>
+                {!esCuadroControlMensual && <option value="">-- Todos los años --</option>}
                 {aniosDisponibles.map((a) => (
                   <option key={a} value={a}>{a}</option>
                 ))}
@@ -510,21 +588,23 @@ export default function ItemReportes() {
           )}
 
           {/* Parámetro Grado / Curso */}
-          <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">
-              Grado / Sala:
-            </label>
-            <select
-              value={filtros.curso_id}
-              onChange={(e) => setFiltros({ ...filtros, curso_id: e.target.value })}
-              className="w-full bg-gray-50 border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none"
-            >
-              <option value="">-- Todos los grados --</option>
-              {grados.map((g) => (
-                <option key={g.id_grado} value={g.id_grado}>{g.nombre}</option>
-              ))}
-            </select>
-          </div>
+          {!esCuadroControlMensual && (
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                Grado / Sala:
+              </label>
+              <select
+                value={filtros.curso_id}
+                onChange={(e) => setFiltros({ ...filtros, curso_id: e.target.value })}
+                className="w-full bg-gray-50 border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-800 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              >
+                <option value="">-- Todos los grados --</option>
+                {grados.map((g) => (
+                  <option key={g.id_grado} value={g.id_grado}>{g.nombre}</option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Parámetro Mínimo de Cuotas (solo para CUOTAS_ADEUDADAS) */}
           {tipoReporte === 'CUOTAS_ADEUDADAS' && (
@@ -544,7 +624,7 @@ export default function ItemReportes() {
           )}
 
           {/* Checkbox Solo Deudores (para SALDO_POR_ANIO_MES o SALDO_ALUMNOS) */}
-          {tipoReporte !== 'CUOTAS_ADEUDADAS' && (
+          {tipoReporte !== 'CUOTAS_ADEUDADAS' && !esCuadroControlMensual && (
             <div className="flex items-center pt-6">
               <label className="flex items-center gap-2 text-xs font-semibold text-gray-700 cursor-pointer">
                 <input
@@ -559,17 +639,26 @@ export default function ItemReportes() {
           )}
         </div>
 
-        <div className="pt-2 flex justify-end">
+        <div className="pt-2 flex justify-end gap-2">
+          {esCuadroControlMensual && (
+            <button
+              type="button"
+              onClick={handleLimpiar}
+              className="flex items-center gap-2 border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 font-semibold px-5 py-2 rounded-lg text-sm transition-all cursor-pointer"
+            >
+              Limpiar
+            </button>
+          )}
           <button
             type="submit"
             disabled={cargando}
             className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold px-6 py-2 rounded-lg text-sm transition-all shadow-sm cursor-pointer disabled:opacity-50"
           >
             <RefreshCw size={16} className={cargando ? 'animate-spin' : ''} />
-            {cargando ? 'Consultando...' : 'Ejecutar Consulta'}
+            {cargando ? 'Consultando...' : esCuadroControlMensual ? 'Filtrar' : 'Ejecutar Consulta'}
           </button>
         </div>
-      </form>
+      </form>}
 
       {/* Error */}
       {error && (
@@ -580,7 +669,7 @@ export default function ItemReportes() {
       )}
 
       {/* Tarjetas de Métricas Resumen */}
-      {datosReporte.length > 0 && (
+      {!esAfectacionesDebito && datosReporte.length > 0 && !esCuadroControlMensual && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex items-center gap-3">
             <div className="p-3 bg-blue-50 text-blue-600 rounded-lg">
@@ -629,14 +718,14 @@ export default function ItemReportes() {
       )}
 
       {/* Tabla de Resultados */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+      {!esAfectacionesDebito && <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
         {/* Barra de Filtro Rápido y Exportar */}
         <div className="p-4 border-b border-gray-200 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="relative w-full sm:w-80">
             <Search className="absolute left-3 top-2.5 text-gray-400" size={16} />
             <input
               type="text"
-              placeholder="Buscar por alumno, DNI, legajo..."
+              placeholder={esCuadroControlMensual ? 'Buscar por mes...' : 'Buscar por alumno, DNI, legajo...'}
               value={busqueda}
               onChange={(e) => {
                 setBusqueda(e.target.value);
@@ -671,56 +760,104 @@ export default function ItemReportes() {
 
         {/* Tabla Dinámica según el listado seleccionado */}
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <table className={`w-full text-left border-collapse text-xs ${esCuadroControlMensual ? 'min-w-[1100px]' : ''}`}>
             <thead>
-              <tr className="bg-gray-100 text-gray-600 border-b border-gray-200 uppercase font-semibold text-[11px] tracking-wider">
-                <th className="py-3 px-3">Legajo</th>
-                <th className="py-3 px-3">Alumno</th>
-                <th className="py-3 px-3">Documento</th>
-                <th className="py-3 px-3">Grado</th>
+              {esCuadroControlMensual ? (
+                <>
+                  <tr className="bg-gray-100 text-gray-700 border-b border-gray-200 uppercase font-semibold text-[11px] tracking-wide text-center">
+                    <th rowSpan={2} className="py-2 px-2">Mes</th>
+                    <th colSpan={3} className="py-2 px-2 border-l border-gray-300">Cargos generados</th>
+                    <th colSpan={6} className="py-2 px-2 border-l border-gray-300">Cuotas pagas</th>
+                    <th colSpan={4} className="py-2 px-2 border-l border-gray-300">Cuotas impagas</th>
+                  </tr>
+                  <tr className="bg-gray-50 text-gray-600 border-b border-gray-200 font-semibold text-[11px] text-center">
+                    <th className="py-2 px-2">Cuotas</th>
+                    <th className="py-2 px-2">Inscripciones</th>
+                    <th className="py-2 px-2">Total</th>
+                    <th className="py-2 px-2 border-l border-gray-300">Transferencia</th>
+                    <th className="py-2 px-2">Débito Automático</th>
+                    <th className="py-2 px-2">Crédito</th>
+                    <th className="py-2 px-2">Posnet</th>
+                    <th className="py-2 px-2">Depósito</th>
+                    <th className="py-2 px-2">Total</th>
+                    <th className="py-2 px-2 border-l border-gray-300">Generadas</th>
+                    <th className="py-2 px-2">Liquidadas</th>
+                    <th className="py-2 px-2">Rechazadas</th>
+                    <th className="py-2 px-2">Total</th>
+                  </tr>
+                </>
+              ) : (
+                <tr className="bg-gray-100 text-gray-600 border-b border-gray-200 uppercase font-semibold text-[11px] tracking-wider">
+                  <th className="py-3 px-3">Legajo</th>
+                  <th className="py-3 px-3">Alumno</th>
+                  <th className="py-3 px-3">Documento</th>
+                  <th className="py-3 px-3">Grado</th>
 
-                {tipoReporte === 'SALDO_POR_ANIO_MES' && (
-                  <>
-                    <th className="py-3 px-3">Cuota / Concepto</th>
-                    <th className="py-3 px-3 text-right">Importe</th>
-                    <th className="py-3 px-3 text-right">Pagado</th>
-                    <th className="py-3 px-3 text-right">Saldo</th>
-                    <th className="py-3 px-3 text-center">Estado</th>
-                  </>
-                )}
+                  {tipoReporte === 'SALDO_POR_ANIO_MES' && (
+                    <>
+                      <th className="py-3 px-3">Cuota / Concepto</th>
+                      <th className="py-3 px-3 text-right">Importe</th>
+                      <th className="py-3 px-3 text-right">Pagado</th>
+                      <th className="py-3 px-3 text-right">Saldo</th>
+                      <th className="py-3 px-3 text-center">Estado</th>
+                    </>
+                  )}
 
-                {tipoReporte === 'SALDO_ALUMNOS' && (
-                  <>
-                    <th className="py-3 px-3 text-center">Cuotas Adeudadas</th>
-                    <th className="py-3 px-3 text-right">Saldo Total</th>
-                  </>
-                )}
+                  {tipoReporte === 'SALDO_ALUMNOS' && (
+                    <>
+                      <th className="py-3 px-3 text-center">Cuotas Adeudadas</th>
+                      <th className="py-3 px-3 text-right">Saldo Total</th>
+                    </>
+                  )}
 
-                {tipoReporte === 'CUOTAS_ADEUDADAS' && (
-                  <>
-                    <th className="py-3 px-3 text-center">Cant. Vencidas</th>
-                    <th className="py-3 px-3 text-right">Deuda Total</th>
-                    <th className="py-3 px-3">Períodos Adeudados</th>
-                    <th className="py-3 px-3">Tutor / Contacto</th>
-                  </>
-                )}
-              </tr>
+                  {tipoReporte === 'CUOTAS_ADEUDADAS' && (
+                    <>
+                      <th className="py-3 px-3 text-center">Cant. Vencidas</th>
+                      <th className="py-3 px-3 text-right">Deuda Total</th>
+                      <th className="py-3 px-3">Períodos Adeudados</th>
+                      <th className="py-3 px-3">Tutor / Contacto</th>
+                    </>
+                  )}
+                </tr>
+              )}
             </thead>
             <tbody className="divide-y divide-gray-100">
               {cargando ? (
                 <tr>
-                  <td colSpan="10" className="text-center py-8 text-gray-500 font-medium">
+                  <td colSpan={esCuadroControlMensual ? 14 : 10} className="text-center py-8 text-gray-500 font-medium">
                     <RefreshCw className="animate-spin inline-block mr-2" size={18} />
                     Consultando listado...
                   </td>
                 </tr>
               ) : datosPaginados.length > 0 ? (
                 datosPaginados.map((item, idx) => (
-                  <tr key={`${item.alumno_id}-${item.id_alumno_cc || idx}`} className="hover:bg-blue-50/50 transition-colors">
-                    <td className="py-2.5 px-3 font-semibold text-gray-700">{item.legajo || '-'}</td>
-                    <td className="py-2.5 px-3 font-medium text-gray-900">{item.alumno_nombre}</td>
-                    <td className="py-2.5 px-3 text-gray-600">{item.documento || '-'}</td>
-                    <td className="py-2.5 px-3 text-gray-600">{item.grado || '-'}</td>
+                  <tr
+                    key={esCuadroControlMensual ? `mes-${item.mes_num}` : `${item.alumno_id}-${item.id_alumno_cc || idx}`}
+                    className="hover:bg-blue-50/50 transition-colors"
+                  >
+                    {esCuadroControlMensual ? (
+                      <>
+                        <td className="py-2 px-3 font-semibold text-gray-800">{item.mes}</td>
+                        <td className="py-2 px-2 text-center">{item.cuotas_generadas}</td>
+                        <td className="py-2 px-2 text-center">{item.inscripciones_generadas}</td>
+                        <td className="py-2 px-2 text-center font-semibold">{item.cargos_total}</td>
+                        <td className="py-2 px-2 text-center border-l border-gray-200">{item.transferencia}</td>
+                        <td className="py-2 px-2 text-center">{item.debito_automatico}</td>
+                        <td className="py-2 px-2 text-center">{item.credito}</td>
+                        <td className="py-2 px-2 text-center">{item.posnet}</td>
+                        <td className="py-2 px-2 text-center">{item.deposito}</td>
+                        <td className="py-2 px-2 text-center font-semibold">{item.pagos_total}</td>
+                        <td className="py-2 px-2 text-center border-l border-gray-200">{item.impagas_generadas}</td>
+                        <td className="py-2 px-2 text-center">{item.impagas_liquidadas}</td>
+                        <td className="py-2 px-2 text-center">{item.impagas_rechazadas}</td>
+                        <td className="py-2 px-2 text-center font-semibold">{item.impagas_total}</td>
+                      </>
+                    ) : (
+                      <>
+                        <td className="py-2.5 px-3 font-semibold text-gray-700">{item.legajo || '-'}</td>
+                        <td className="py-2.5 px-3 font-medium text-gray-900">{item.alumno_nombre}</td>
+                        <td className="py-2.5 px-3 text-gray-600">{item.documento || '-'}</td>
+                        <td className="py-2.5 px-3 text-gray-600">{item.grado || '-'}</td>
 
                     {/* Columnas específicas: SALDO_POR_ANIO_MES */}
                     {tipoReporte === 'SALDO_POR_ANIO_MES' && (
@@ -784,13 +921,17 @@ export default function ItemReportes() {
                         </td>
                       </>
                     )}
+                      </>
+                    )}
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan="10" className="text-center py-8 text-gray-400">
-                    {datosReporte.length === 0 
-                      ? 'No hay datos cargados. Configura los filtros y presiona "Ejecutar Consulta".' 
+                  <td colSpan={esCuadroControlMensual ? 14 : 10} className="text-center py-8 text-gray-400">
+                    {datosReporte.length === 0
+                      ? esCuadroControlMensual
+                        ? 'No hay datos para el año seleccionado. Selecciona un año y presiona "Filtrar".'
+                        : 'No hay datos cargados. Configura los filtros y presiona "Ejecutar Consulta".'
                       : 'No se encontraron resultados para la búsqueda ingresada.'}
                   </td>
                 </tr>
@@ -803,8 +944,10 @@ export default function ItemReportes() {
         {datosFiltrados.length > 0 && (
           <div className="p-3 border-t border-gray-200 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-gray-500">
             <div>
-              Mostrando {Math.min((paginaActual - 1) * registrosPorPagina + 1, datosFiltrados.length)} a{' '}
-              {Math.min(paginaActual * registrosPorPagina, datosFiltrados.length)} de {datosFiltrados.length} registros
+              {esCuadroControlMensual
+                ? `Se encontraron ${datosFiltrados.length} registros.`
+                : <>Mostrando {Math.min((paginaActual - 1) * registrosPorPagina + 1, datosFiltrados.length)} a{' '}
+                  {Math.min(paginaActual * registrosPorPagina, datosFiltrados.length)} de {datosFiltrados.length} registros</>}
             </div>
 
             <div className="flex items-center gap-1">
@@ -830,7 +973,7 @@ export default function ItemReportes() {
             </div>
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }
