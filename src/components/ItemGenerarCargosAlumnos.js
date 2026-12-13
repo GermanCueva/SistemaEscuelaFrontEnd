@@ -209,7 +209,7 @@ const GenerarCargosAlumnos = () => {
           fetch(`${process.env.REACT_APP_API_URL}/api/alumnos`, { headers }),
           fetch(`${process.env.REACT_APP_API_URL}/api/pagos/cargos`, { headers }),
           fetch(`${process.env.REACT_APP_API_URL}/api/academica/aniocursado`, { headers }),
-          fetch(`${process.env.REACT_APP_API_URL}/api/academica/grados`, { headers }).catch(() => null),
+          fetch(`${process.env.REACT_APP_API_URL}/api/academica/grado`, { headers }).catch(() => null),
         ]);
 
         if (resAlumnos && resAlumnos.ok) {
@@ -258,7 +258,6 @@ const GenerarCargosAlumnos = () => {
         const data = await response.json();
         const listaParametros = Array.isArray(data) ? data : data.data || [];
 
-        // Helper que busca con prioridad absoluta la fila del id_establecimiento actual
         const getParam = (nombre) => {
           const paramSede = listaParametros.find(
             (item) => item?.parametro === nombre && Number(item?.id_establecimiento) === idEstablecimientoActual
@@ -308,6 +307,7 @@ const GenerarCargosAlumnos = () => {
   const alumnosFiltrados = useMemo(() => {
     if (!Array.isArray(alumnos)) return [];
     return alumnos.filter((alumno) =>
+      alumno &&
       alumno.es_alumno === 'S' &&
       alumno.regular === 'S' &&
       alumno.activo !== 'B'
@@ -325,8 +325,77 @@ const GenerarCargosAlumnos = () => {
     return Array.from(mapa.values()).sort((a, b) => Number(a.id_grado) - Number(b.id_grado));
   }, [alumnos]);
 
-  const obtenerProyeccionAlumno = (alumno) => {
-    if (!alumno) return { id_nivel_proximo: null, nivel_proximo_nombre: null, egresa: false };
+  const resolverInfoGrado = (idGrado, nombreNivelFallback = null, idNivelFallback = null, nombreGradoFallback = null) => {
+    if (idGrado && Array.isArray(listaGrados) && listaGrados.length > 0) {
+      const gradoEncontrado = listaGrados.find((g) => Number(g.id_grado) === Number(idGrado));
+      if (gradoEncontrado) {
+        return {
+          id_grado: Number(gradoEncontrado.id_grado),
+          grado: gradoEncontrado.grado || gradoEncontrado.nombre || nombreGradoFallback || null,
+          id_nivel: gradoEncontrado.id_nivel ? Number(gradoEncontrado.id_nivel) : idNivelFallback,
+          nivel_nombre: gradoEncontrado.nivel || gradoEncontrado.nombre_nivel || nombreNivelFallback || null,
+        };
+      }
+    }
+
+    return {
+      id_grado: idGrado ? Number(idGrado) : null,
+      grado: nombreGradoFallback || null,
+      id_nivel: idNivelFallback ? Number(idNivelFallback) : null,
+      nivel_nombre: nombreNivelFallback || null,
+    };
+  };
+
+  // Obtiene registros de cursada si vienen incluidos dentro del objeto alumno
+  const obtenerRegistrosCursadaAlumno = (alumno) => {
+    if (!alumno) return [];
+    const arraysInternos = [
+      alumno.cursadas,
+      alumno.datos_cursada,
+      alumno.alumnos_dato_cursada,
+    ].filter(Array.isArray);
+    return arraysInternos.flat();
+  };
+
+  const coincideConAnioObjetivo = (registro, idAnioObjetivo, anioValorObjetivo) => {
+    const mismoAnioId = idAnioObjetivo && registro?.id_anio && String(registro.id_anio) === String(idAnioObjetivo);
+    const mismoAnioVal = anioValorObjetivo && registro?.anio && String(registro.anio) === String(anioValorObjetivo);
+    return Boolean(mismoAnioId || mismoAnioVal);
+  };
+
+  const obtenerProyeccionAlumno = (alumno, idAnioObjetivo = formData.id_anio, anioValorObjetivo = '') => {
+    if (!alumno) {
+      return {
+        id_grado_proximo: null,
+        grado_proximo_nombre: null,
+        id_nivel_proximo: null,
+        nivel_proximo_nombre: null,
+        egresa: false,
+        tieneCursadaAnioObjetivo: false,
+      };
+    }
+
+    const registrosCursada = obtenerRegistrosCursadaAlumno(alumno);
+    const cursadaObjetivo = registrosCursada.find((c) =>
+      coincideConAnioObjetivo(c, idAnioObjetivo, anioValorObjetivo)
+    );
+
+    if (cursadaObjetivo && (cursadaObjetivo.id_grado || cursadaObjetivo.id_nivel || cursadaObjetivo.nivel)) {
+      const infoCursada = resolverInfoGrado(
+        cursadaObjetivo.id_grado || alumno.id_grado,
+        cursadaObjetivo.nivel || cursadaObjetivo.nombre_nivel || alumno.nivel,
+        cursadaObjetivo.id_nivel || alumno.id_nivel,
+        cursadaObjetivo.grado || alumno.grado
+      );
+      return {
+        id_grado_proximo: infoCursada.id_grado,
+        grado_proximo_nombre: infoCursada.grado,
+        id_nivel_proximo: infoCursada.id_nivel,
+        nivel_proximo_nombre: infoCursada.nivel_nombre,
+        egresa: false,
+        tieneCursadaAnioObjetivo: true,
+      };
+    }
 
     const idGradoActual = Number(alumno.id_grado);
 
@@ -335,7 +404,14 @@ const GenerarCargosAlumnos = () => {
 
       if (infoGradoActual) {
         if (!infoGradoActual.id_grado_siguiente || Number(infoGradoActual.id_grado_siguiente) === 0) {
-          return { id_nivel_proximo: null, nivel_proximo_nombre: null, egresa: true };
+          return {
+            id_grado_proximo: null,
+            grado_proximo_nombre: null,
+            id_nivel_proximo: null,
+            nivel_proximo_nombre: null,
+            egresa: true,
+            tieneCursadaAnioObjetivo: false,
+          };
         }
 
         const infoGradoSiguiente = listaGrados.find(
@@ -344,24 +420,30 @@ const GenerarCargosAlumnos = () => {
 
         if (infoGradoSiguiente) {
           return {
+            id_grado_proximo: Number(infoGradoSiguiente.id_grado),
+            grado_proximo_nombre: infoGradoSiguiente.grado || infoGradoSiguiente.nombre || null,
             id_nivel_proximo: infoGradoSiguiente.id_nivel ? Number(infoGradoSiguiente.id_nivel) : null,
             nivel_proximo_nombre: infoGradoSiguiente.nivel || infoGradoSiguiente.nombre_nivel || null,
             egresa: false,
+            tieneCursadaAnioObjetivo: false,
           };
         }
       }
     }
 
     return {
+      id_grado_proximo: alumno.id_grado ? Number(alumno.id_grado) : null,
+      grado_proximo_nombre: alumno.grado || null,
       id_nivel_proximo: alumno.id_nivel ? Number(alumno.id_nivel) : null,
       nivel_proximo_nombre: alumno.nivel || null,
       egresa: false,
+      tieneCursadaAnioObjetivo: false,
     };
   };
 
-  // Resuelve si el nivel próximo es 'primario', 'inicial', 'secundario' u 'otro' sin depender de IDs fijos
-  const obtenerTipoNivelProximo = (alumno) => {
-    const proyeccion = obtenerProyeccionAlumno(alumno);
+  // Resuelve si el nivel correspondiente al año de inscripción es 'primario', 'inicial', 'secundario' u 'otro'
+  const obtenerTipoNivelProximo = (alumno, idAnioObjetivo = formData.id_anio, anioValorObjetivo = '') => {
+    const proyeccion = obtenerProyeccionAlumno(alumno, idAnioObjetivo, anioValorObjetivo);
 
     if (proyeccion.nivel_proximo_nombre) {
       return clasificarNivelPorNombre(proyeccion.nivel_proximo_nombre);
@@ -385,6 +467,15 @@ const GenerarCargosAlumnos = () => {
 
   const requiereGrado = esSi(importe_mensual_cuota_x_grado) && formData.forma === 'Grupal';
   const debeIngresarImporte = esSi(ingresa_importe_en_generacion_cargos) || requiereGrado;
+
+  const listadoCargos = Array.isArray(cargos) ? cargos : [];
+  const cargoSeleccionado = listadoCargos.find(
+    (c) => String(c.id_cargo_cuenta_corriente) === String(formData.id_cargo_cuenta_corriente)
+  );
+
+  const esInscripcion = Boolean(cargoSeleccionado && /inscripci/i.test(cargoSeleccionado.nombre));
+  const esCuota = Boolean(cargoSeleccionado && /cuota/i.test(cargoSeleccionado.nombre));
+  const esMateriales = Boolean(cargoSeleccionado && /materiales/i.test(cargoSeleccionado.nombre));
 
   const handleChange = async (e) => {
     const { name, value } = e.target;
@@ -413,13 +504,13 @@ const GenerarCargosAlumnos = () => {
 
     const result = await MySwal.fire({
       title: '¿Desea procesar los cargos?',
-      text: `Se generarán las cuotas para el período seleccionado.`,
+      text: 'Se generarán las cuotas para el período seleccionado.',
       icon: 'question',
       showCancelButton: true,
       confirmButtonText: 'Sí, procesar',
       cancelButtonText: 'Cancelar',
       confirmButtonColor: '#2563eb',
-      cancelButtonColor: '#dc2626'
+      cancelButtonColor: '#dc2626',
     });
 
     if (!result.isConfirmed) return;
@@ -432,7 +523,7 @@ const GenerarCargosAlumnos = () => {
       showConfirmButton: false,
       didOpen: () => {
         MySwal.showLoading();
-      }
+      },
     });
 
     const alumnosValidos = alumnosFiltrados;
@@ -442,9 +533,7 @@ const GenerarCargosAlumnos = () => {
       alumnosAProcesar = alumnosValidos;
 
       if (String(formData.id_cargo_cuenta_corriente) === '3') {
-        alumnosAProcesar = alumnosAProcesar.filter(
-          (a) => String(a.id_grado) === '1'
-        );
+        alumnosAProcesar = alumnosAProcesar.filter((a) => String(a.id_grado) === '1');
       } else if (requiereGrado && formData.id_grado) {
         alumnosAProcesar = alumnosAProcesar.filter(
           (a) => String(a.id_grado) === String(formData.id_grado)
@@ -479,11 +568,21 @@ const GenerarCargosAlumnos = () => {
       const payload = [];
 
       for (const alumno of alumnosAProcesar) {
+        const proyeccion = obtenerProyeccionAlumno(alumno, formData.id_anio, anioValor);
+
         const datosAcademicos = {
-          id_grado: alumno.id_grado,
-          grado: alumno.grado,
-          id_nivel: alumno.id_nivel,
-          nivel: alumno.nivel,
+          id_grado: proyeccion.tieneCursadaAnioObjetivo && proyeccion.id_grado_proximo
+            ? proyeccion.id_grado_proximo
+            : alumno.id_grado,
+          grado: proyeccion.tieneCursadaAnioObjetivo && proyeccion.grado_proximo_nombre
+            ? proyeccion.grado_proximo_nombre
+            : alumno.grado,
+          id_nivel: proyeccion.tieneCursadaAnioObjetivo && proyeccion.id_nivel_proximo
+            ? proyeccion.id_nivel_proximo
+            : alumno.id_nivel,
+          nivel: proyeccion.tieneCursadaAnioObjetivo && proyeccion.nivel_proximo_nombre
+            ? proyeccion.nivel_proximo_nombre
+            : alumno.nivel,
         };
 
         const obtenerImporteFinal = (importeCalculado) => {
@@ -505,7 +604,7 @@ const GenerarCargosAlumnos = () => {
             forma: formData.forma,
             mes: mesFormateado,
             cuota: `${mesFormateado}${anioValor}`,
-            descripcion: `Cuota mensual ${parseInt(mesFormateado)} del Año ${anioValor}`,
+            descripcion: `Cuota mensual ${parseInt(mesFormateado, 10)} del Año ${anioValor}`,
             importe: obtenerImporteFinal(importe_mensual_cuota),
             fecha: fechaActualStr,
           });
@@ -529,11 +628,10 @@ const GenerarCargosAlumnos = () => {
         }
         // CASO 3: INSCRIPCIÓN ANUAL (DESGLOSE HASTA EN 3 CUOTAS)
         else if (esInscripcion) {
-          const tipoNivel = obtenerTipoNivelProximo(alumno);
+          const tipoNivel = obtenerTipoNivelProximo(alumno, formData.id_anio, anioValor);
           const esPrimario = tipoNivel === 'primario';
           const numCuotasInscripcion = Number(cant_cuotas_cobro_inscripcion || 1);
 
-          // Evalúa si la sede habilita cuotas para el nivel entrante
           const habilitaCuotas = esPrimario
             ? esSi(cobra_inscripcion_en_cuotas_primario)
             : esSi(cobra_inscripcion_en_cuotas_inicial);
@@ -541,7 +639,6 @@ const GenerarCargosAlumnos = () => {
           const permiteEnCuotas = numCuotasInscripcion > 1 && habilitaCuotas;
 
           if (permiteEnCuotas) {
-            // Mapeo de importes por cuota (1, 2 y 3) según el nivel próximo
             const importesCuotas = esPrimario
               ? [
                   importe_cuota_uno_nivel_primario,
@@ -573,7 +670,6 @@ const GenerarCargosAlumnos = () => {
               });
             }
           } else {
-            // Caso de 1 sola cuota
             const montoInscripcion = esPrimario
               ? importe_inscripcion_primario
               : importe_inscripcion_inicial;
@@ -610,8 +706,10 @@ const GenerarCargosAlumnos = () => {
 
       const jsonRaw = await response.json().catch(() => ({}));
 
-      if (!response.ok || !jsonRaw || (jsonRaw.exito === false)) {
-        throw new Error(jsonRaw?.message || jsonRaw?.error || `Error ${response.status}: No se pudo procesar la solicitud`);
+      if (!response.ok || !jsonRaw || jsonRaw.exito === false) {
+        throw new Error(
+          jsonRaw?.message || jsonRaw?.error || `Error ${response.status}: No se pudo procesar la solicitud`
+        );
       }
 
       const data = jsonRaw.data || jsonRaw.resultado || jsonRaw;
@@ -661,15 +759,6 @@ const GenerarCargosAlumnos = () => {
       avisar.error(error.message);
     }
   };
-
-  const listadoCargos = Array.isArray(cargos) ? cargos : [];
-  const cargoSeleccionado = listadoCargos.find(
-    (c) => String(c.id_cargo_cuenta_corriente) === String(formData.id_cargo_cuenta_corriente)
-  );
-
-  const esInscripcion = cargoSeleccionado && /inscripci/i.test(cargoSeleccionado.nombre);
-  const esCuota = cargoSeleccionado && /cuota/i.test(cargoSeleccionado.nombre);
-  const esMateriales = cargoSeleccionado && /materiales/i.test(cargoSeleccionado.nombre);
 
   if (loading) return <div className="p-4">Cargando formulario...</div>;
 
@@ -760,7 +849,7 @@ const GenerarCargosAlumnos = () => {
         {/* Campo de Importe Manual */}
         {debeIngresarImporte && (
           <div className="grid grid-cols-12 items-center text-sm">
-            <label className="col-span-2 font-semibold text-gray-700">Importe (\$):</label>
+            <label className="col-span-2 font-semibold text-gray-700">Importe ($):</label>
             <input
               type="number"
               step="0.01"
@@ -827,32 +916,28 @@ const GenerarCargosAlumnos = () => {
             className="col-span-4 p-1 border border-gray-400 rounded bg-white text-sm"
           >
             <option value="">-- SELECCIONE --</option>
-            {Array.isArray(anios) &&
-              [...anios]
-                .sort((a, b) => Number(a.anio) - Number(b.anio))
-                .map((anio) => (
-                  <option key={anio.id_anio} value={anio.id_anio}>
-                    {anio.anio}
-                  </option>
-                ))}
+            {(Array.isArray(anios) ? anios : []).map((a) => (
+              <option key={a.id_anio} value={a.id_anio}>
+                {a.anio}
+              </option>
+            ))}
           </select>
         </div>
 
         {/* Botones */}
-        <div className="flex justify-between items-center pt-4 border-t border-gray-200 mt-6">
+        <div className="pt-3 flex items-center gap-2 border-t border-gray-200">
+          <button
+            type="submit"
+            className="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium rounded"
+          >
+            Generar cargos
+          </button>
           <button
             type="button"
             onClick={handleCancel}
-            className="px-4 py-2 bg-white border border-gray-300 rounded text-sm font-medium text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors shadow-sm"
+            className="px-4 py-1.5 bg-gray-200 hover:bg-gray-300 text-gray-800 text-sm font-medium rounded"
           >
-            Cancelar
-          </button>
-
-          <button
-            type="submit"
-            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-sm font-semibold shadow transition-colors"
-          >
-            Procesar
+            Limpiar
           </button>
         </div>
       </form>

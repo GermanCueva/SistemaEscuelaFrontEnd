@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import Spinner from './Spinner';
-import ItemDetailPersonaDocumentoAlta from './ItemPersonaDocumentoDetailAlta'; 
-import ItemPersonaAlumnoDetailAlta from './ItemPersonaAlumnoDetailAlta'; 
+import ItemDetailPersonaDocumentoAlta from './ItemPersonaDocumentoDetailAlta';
+import ItemPersonaAlumnoDetailAlta from './ItemPersonaAlumnoDetailAlta';
 import ItemListTutorAlumnos from "./ItemListTutorAlumnos.js";
 import { avisar } from "../utils/notificaciones.js";
 import ItemListAlumnoAllegados from "./ItemListAlumnoAllegados.js";
@@ -34,15 +34,15 @@ const ItemDetailPersona = () => {
   const [isLoading, setIsLoading] = useState(true);
 
   const [emailError, setEmailError] = useState("");
-  const [phoneError, setPhoneError] = useState(""); 
-  
+  const [phoneError, setPhoneError] = useState("");
+
   const [hasAlumnoRecord, setHasAlumnoRecord] = useState(false);
 
   // Estados para Búsqueda previa por DNI
   const [dniBusqueda, setDniBusqueda] = useState('');
   const [buscandoDni, setBuscandoDni] = useState(false);
   const [esPersonaExistente, setEsPersonaExistente] = useState(false);
-  
+
   // 🛑 Estado de Bloqueo si YA es alumno en ESTE establecimiento
   const [yaEsAlumnoEnEstaEscuela, setYaEsAlumnoEnEstaEscuela] = useState(null);
 
@@ -94,8 +94,8 @@ const ItemDetailPersona = () => {
         ]);
         const dataLoc = await resLoc.json();
         const dataNac = await resNac.json();
-        setLocalidades(dataLoc); 
-        setNacionalidades(dataNac); 
+        setLocalidades(dataLoc);
+        setNacionalidades(dataNac);
       } catch (err) {
         console.error("Error cargando catálogos:", err);
       } finally {
@@ -139,10 +139,10 @@ const ItemDetailPersona = () => {
   useEffect(() => {
     if (isEditMode) {
       setIsLoading(true);
-      const token = localStorage.getItem('token'); 
+      const token = localStorage.getItem('token');
 
 Promise.all([
-        fetch(`${process.env.REACT_APP_API_URL}/api/personsconfiltro/${id}`, { 
+        fetch(`${process.env.REACT_APP_API_URL}/api/personsconfiltro/${id}`, {
           headers: { 'Authorization': `Bearer ${token}` }
         }).then(res => res.json()),
         fetch(`${process.env.REACT_APP_API_URL}/api/documentos/${id}`, {
@@ -324,10 +324,10 @@ Promise.all([
       const edad = calcularEdad(value);
       if (edad < 4) {
         avisar.error("El alumno debe tener al menos 4 años de edad.");
-        return; 
+        return;
       }
     }
-    
+
     setPers((prev) => {
       if (name === 'es_alumno' && value === 'S') {
         return { ...prev, [name]: value, usuario: '' };
@@ -336,18 +336,18 @@ Promise.all([
     });
   };
 
-  const handleChangeEmail = (e) => {
-    handleChange(e); 
-    const v = e.target.value; 
-    const regexEmail = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\$/; 
-    setEmailError(v !== "" && !regexEmail.test(v) ? "Formato de correo inválido." : ""); 
-  };
+const handleChangeEmail = (e) => {
+  handleChange(e);
+  const v = String(e.target.value || '').trim();
+  const regexEmail = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+  setEmailError(v !== "" && !regexEmail.test(v) ? "Formato de correo inválido." : "");
+};
 
 const handleChangePhone = (e) => {
-    handleChange(e); 
-    const v = e.target.value.trim(); 
-    const regexPhone = /^\+?[0-9\s()-]{7,15}$/; 
-    setPhoneError(v !== "" && !regexPhone.test(v) ? "Formato de teléfono inválido." : ""); 
+    handleChange(e);
+    const v = e.target.value.trim();
+    const regexPhone = /^\+?[0-9\s()-]{7,15}$/;
+    setPhoneError(v !== "" && !regexPhone.test(v) ? "Formato de teléfono inválido." : "");
   };
 
   const setDocumentosGlobal = (nuevosDocumentos) => {
@@ -368,7 +368,7 @@ const setFormasPagoGlobal = (nuevasFormas) => {
   const setAllegadosGlobal = (nuevaListaOFunction) => {
     setPers(prev => {
       const allegadosActuales = Array.isArray(prev.allegados) ? prev.allegados : [];
-      const resultado = typeof nuevaListaOFunction === 'function' 
+      const resultado = typeof nuevaListaOFunction === 'function'
         ? nuevaListaOFunction(allegadosActuales)
         : nuevaListaOFunction;
 
@@ -383,7 +383,7 @@ const setFormasPagoGlobal = (nuevasFormas) => {
         if (idPersonaUnico) {
           if (idsVistos.has(idPersonaUnico)) {
             notificar('⚠️ Esta persona ya se encuentra agregada en la lista de allegados.', 'advertencia');
-            continue; 
+            continue;
           }
           idsVistos.add(idPersonaUnico);
         }
@@ -438,7 +438,7 @@ const setFormasPagoGlobal = (nuevasFormas) => {
 
       setPers(prev => ({
         ...prev,
-        allegados: (prev.allegados || []).filter(item => 
+        allegados: (prev.allegados || []).filter(item =>
           item.id_persona_allegado !== idPersonaAllegado && item.id_persona !== idPersonaAllegado
         )
       }));
@@ -547,7 +547,7 @@ const setFormasPagoGlobal = (nuevasFormas) => {
     }
 
     try {
-      const token = localStorage.getItem('token'); 
+      const token = localStorage.getItem('token');
 
       if (!pers.apellidos || !pers.nombres || !pers.id_sexo || !pers.fecha_nacimiento || !pers.correo_electronico || !pers.telefono) {
           avisar.advertencia("⚠️ Error: ¡Por favor, completa todos los campos obligatorios en la solapa de Datos de la Persona!", 'advertencia');
@@ -563,7 +563,7 @@ const setFormasPagoGlobal = (nuevasFormas) => {
 
       const esAlumno = String(pers.es_alumno).toUpperCase() === 'S' || pers.es_alumno === true || pers.es_alumno === 1 || Boolean(pers.legajo);
 
-      if (emailError || phoneError) { 
+      if (emailError || phoneError) {
         notificar("⚠️ Error: Corrige los errores de formato (Email o Teléfono) antes de guardar.", 'error');
         setSubSolapaActiva('alta');
         return;
@@ -628,20 +628,20 @@ const setFormasPagoGlobal = (nuevasFormas) => {
       const esEdicionOGlobalExistente = isEditMode || esPersonaExistente;
 
       if (!esEdicionOGlobalExistente) {
-        delete datosPersona.id_persona; 
-        delete datosPersona.id; 
+        delete datosPersona.id_persona;
+        delete datosPersona.id;
       }
 
-      const urlPersona = esEdicionOGlobalExistente 
-        ? `${process.env.REACT_APP_API_URL}/api/persons/${pers.id_persona || id}` 
-        : `${process.env.REACT_APP_API_URL}/api/persons`;      
+      const urlPersona = esEdicionOGlobalExistente
+        ? `${process.env.REACT_APP_API_URL}/api/persons/${pers.id_persona || id}`
+        : `${process.env.REACT_APP_API_URL}/api/persons`;
 
-      const methodPersona = esEdicionOGlobalExistente ? 'PUT' : 'POST'; 
+      const methodPersona = esEdicionOGlobalExistente ? 'PUT' : 'POST';
 
       const responsePersona = await fetch(urlPersona, {
         method: methodPersona,
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-        body: JSON.stringify(datosPersona), 
+        body: JSON.stringify(datosPersona),
       });
 
       const resultadoPersona = await responsePersona.json();
@@ -654,7 +654,7 @@ const setFormasPagoGlobal = (nuevasFormas) => {
 
       const promesasDocumentos = documentos.map(async (doc) => {
         const idRelacionDoc = doc.id_persona_tipo_documento || doc.id_documento || doc.id;
-        const esNuevoDocumento = !isEditMode || !idRelacionDoc || Number(idRelacionDoc) > 1000000000000; 
+        const esNuevoDocumento = !isEditMode || !idRelacionDoc || Number(idRelacionDoc) > 1000000000000;
 
         const urlDoc = esNuevoDocumento
           ? `${process.env.REACT_APP_API_URL}/api/documentos`
@@ -662,7 +662,7 @@ const setFormasPagoGlobal = (nuevasFormas) => {
 
         const metodo = esNuevoDocumento ? 'POST' : 'PUT';
         const payloadDoc = {
-          id_persona: Number(idPersonaFinal), 
+          id_persona: Number(idPersonaFinal),
           id_tipo_documento: Number(doc.id_tipo_documento),
           numero: String(doc.numero).trim(), activo: doc.activo || 'S'
         };
@@ -684,10 +684,10 @@ const setFormasPagoGlobal = (nuevasFormas) => {
       let idAlumnoFinal = null;
       if (esAlumno) {
         const esNuevoAlumno = !hasAlumnoRecord;
-        const urlAlumno = esNuevoAlumno 
+        const urlAlumno = esNuevoAlumno
           ? `${process.env.REACT_APP_API_URL}/api/alumnos`
           : `${process.env.REACT_APP_API_URL}/api/alumnos/${idPersonaFinal}`;
-        
+
         const methodAlumno = esNuevoAlumno ? 'POST' : 'PUT';
         datosAlumno.id_persona = Number(idPersonaFinal);
 
@@ -747,7 +747,7 @@ const setFormasPagoGlobal = (nuevasFormas) => {
         const registrosModificados = (academica || []).filter(item => !item.esNuevo);
 
         const registrosNuevos = nuevosCrudos.map(item => {
-            const { id_academica, esNuevo, ...resto } = item; 
+            const { id_academica, esNuevo, ...resto } = item;
             return { ...resto, id_alumno: idAlumnoFinal };
         });
 
@@ -763,7 +763,7 @@ const setFormasPagoGlobal = (nuevasFormas) => {
 
         if (registrosModificados.length > 0) {
             const modificadosSincronizados = registrosModificados.map(item => ({
-                ...item, id_anio_cursada: item.anio_cursada 
+                ...item, id_anio_cursada: item.anio_cursada
             }));
 
             const resAcademicaPut = await fetch(`${process.env.REACT_APP_API_URL}/api/academica/`, {
@@ -791,11 +791,11 @@ const setFormasPagoGlobal = (nuevasFormas) => {
         }
       }
 
-      avisar.exito(esPersonaExistente 
-        ? "¡Alumno matriculado con éxito en este establecimiento!" 
+      avisar.exito(esPersonaExistente
+        ? "¡Alumno matriculado con éxito en este establecimiento!"
         : "¡Los datos se han guardado con éxito!"
       );
-      navigate('/personas/abm'); 
+      navigate('/personas/abm');
     } catch (error) {
       avisar.error("❌ ERROR EN EL PROCESO DE GUARDADO: " + error.message);
     } finally {
@@ -807,7 +807,7 @@ const setFormasPagoGlobal = (nuevasFormas) => {
 
   return (
     <div style={{ padding: '20px' }}>
-      
+
       {/* Pestañas locales */}
       <div className="flex flex-wrap gap-2 p-3 bg-gray-100/60 border-b border-gray-200">
         <button onClick={() => setSubSolapaActiva('alta')} style={subSolapaActiva === 'alta' ? styles.activeSubTab : styles.subTab}>
@@ -818,58 +818,58 @@ const setFormasPagoGlobal = (nuevasFormas) => {
         </button>
 
         {(pers.es_alumno === 'S' || pers.es_alumno === 's' || pers.es_alumno === true || pers.es_alumno === 1) ? (
-          <button 
-            onClick={() => setSubSolapaActiva('alumnos')} 
+          <button
+            onClick={() => setSubSolapaActiva('alumnos')}
             style={subSolapaActiva === 'alumnos' ? styles.activeSubTab : styles.subTab}
           >
             Datos Alumno
           </button>
         ) : isEditMode && (
-          <button 
-            onClick={() => setSubSolapaActiva('alumnosTutor')} 
+          <button
+            onClick={() => setSubSolapaActiva('alumnosTutor')}
             style={subSolapaActiva === 'alumnosTutor' ? styles.activeSubTab : styles.subTab}
           >
             Alumnos Vinculados
           </button>
-        )}    
+        )}
 
         {(pers.es_alumno === 'S' || pers.es_alumno === 's' || pers.es_alumno === true || pers.es_alumno === 1) && (
-          <button 
-            onClick={() => setSubSolapaActiva('alumnoAllegados')} 
+          <button
+            onClick={() => setSubSolapaActiva('alumnoAllegados')}
             style={subSolapaActiva === 'alumnoAllegados' ? styles.activeSubTab : styles.subTab}
           >
             Allegados {pers.allegados.length > 0 && `(${pers.allegados.length})`}
           </button>
-        )}  
+        )}
 
         {(pers.es_alumno === 'S' || pers.es_alumno === 's' || pers.es_alumno === true || pers.es_alumno === 1) && (
-          <button 
-            onClick={() => setSubSolapaActiva('alumnoAcademica')} 
+          <button
+            onClick={() => setSubSolapaActiva('alumnoAcademica')}
             style={subSolapaActiva === 'alumnoAcademica' ? styles.activeSubTab : styles.subTab}
           >
             Gestión Académica {pers.academica.length > 0 && `(${pers.academica.length})`}
           </button>
-        )}  
+        )}
 
         {(pers.es_alumno === 'S' || pers.es_alumno === 's' || pers.es_alumno === true || pers.es_alumno === 1) && (
-          <button 
-            onClick={() => setSubSolapaActiva('alumnoFormaPago')} 
+          <button
+            onClick={() => setSubSolapaActiva('alumnoFormaPago')}
             style={subSolapaActiva === 'alumnoFormaPago' ? styles.activeSubTab : styles.subTab}
           >
             Formas de Pago {pers.formasPago.length > 0 && `(${pers.formasPago.length})`}
           </button>
-        )}  
+        )}
       </div>
 
       <div className="contenido-subsolapa">
         {subSolapaActiva === 'documentos' && (
-          <ItemDetailPersonaDocumentoAlta 
-            docs={pers.documentos} 
-            setDocs={setDocumentosGlobal} 
+          <ItemDetailPersonaDocumentoAlta
+            docs={pers.documentos}
+            setDocs={setDocumentosGlobal}
             isEditMode={isEditMode}
             onEliminarBackend={eliminarDocumentoBackend}
           />
-        )} 
+        )}
 
         {subSolapaActiva === 'alumnos' && (pers.es_alumno === 'S' || pers.es_alumno === 's' || pers.es_alumno === true || pers.es_alumno === 1) && (
           <div style={{ padding: '20px', background: '#f9f9f9', border: '1px dashed #ccc', borderRadius: '4px' }}>
@@ -878,16 +878,16 @@ const setFormasPagoGlobal = (nuevasFormas) => {
                 ℹ️ <strong>Matriculando a persona existente:</strong> Complete los datos a continuación para dar de alta la matrícula en este establecimiento.
               </div>
             )}
-            <ItemPersonaAlumnoDetailAlta 
-              formData={pers} 
-              handleChange={handleChange} 
-            />          
+            <ItemPersonaAlumnoDetailAlta
+              formData={pers}
+              handleChange={handleChange}
+            />
           </div>
         )}
 
         {subSolapaActiva === 'alumnosTutor' && (
           <div style={{ padding: '20px', background: '#f9f9f9', border: '1px dashed #ccc', borderRadius: '4px' }}>
-           <ItemListTutorAlumnos id={id || pers.id_persona} />          
+           <ItemListTutorAlumnos id={id || pers.id_persona} />
           </div>
         )}
 
@@ -898,23 +898,23 @@ const setFormasPagoGlobal = (nuevasFormas) => {
               setAllegados={setAllegadosGlobal}
               onEliminarAllegado={eliminarAllegadoBackend}
               onRecargar={() => obtenerAllegados(id || pers.id_persona)}
-            />          
+            />
           </div>
         )}
 
-        <div style={{ 
+        <div style={{
           padding: '20px', background: '#f9f9f9', border: '1px dashed #ccc', borderRadius: '4px',
           display: subSolapaActiva === 'alumnoAcademica' ? 'block' : 'none'
         }}>
-          <ItemListAlumnoAcademica 
-            idAlumno={pers.id_alumno} 
-            idPersona={id || pers.id_persona} 
+          <ItemListAlumnoAcademica
+            idAlumno={pers.id_alumno}
+            idPersona={id || pers.id_persona}
             onCambioDatos={setAcademicaGlobal}
             onEliminarBackend={eliminarAcademicaBackend}
-          />          
+          />
         </div>
 
-        <div style={{ 
+        <div style={{
           padding: '20px', background: '#f9f9f9', border: '1px dashed #ccc', borderRadius: '4px',
           display: subSolapaActiva === 'alumnoFormaPago' ? 'block' : 'none'
         }}>
@@ -927,11 +927,11 @@ const setFormasPagoGlobal = (nuevasFormas) => {
           onRecargar={() => obtenerFormasPago(id || pers.id_persona)} // <--- Corregido a id_persona
         />
         </div>
-      </div>  
-  
+      </div>
+
       {subSolapaActiva === 'alta' && (
         <div className="max-w-4xl mx-auto my-10 p-8 bg-white rounded-xl shadow-lg border border-gray-100">
-          
+
           {/* 🔍 SECCIÓN DE BÚSQUEDA PREVIA POR DOCUMENTO (Solo en Alta) */}
           {!isEditMode && (
             <div className="mb-8 p-4 bg-blue-50 border border-blue-200 rounded-lg text-left">
@@ -1005,7 +1005,7 @@ const setFormasPagoGlobal = (nuevasFormas) => {
                   : (esPersonaExistente ? 'Vincular Persona Existente' : 'Alta de Persona')}
               </h2>
             </div>
-            
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="flex flex-col gap-4">
                 <label className="form-control w-full">
@@ -1020,10 +1020,10 @@ const setFormasPagoGlobal = (nuevasFormas) => {
 
                 <label className="form-control w-full">
                   <span className="label-text font-bold" style={{ display: 'block', textAlign: 'left' }}>Sexo:</span>
-                  <select 
-                    name="id_sexo" 
-                    value={pers.id_sexo || ''} 
-                    onChange={handleChange} 
+                  <select
+                    name="id_sexo"
+                    value={pers.id_sexo || ''}
+                    onChange={handleChange}
                     className="w-full px-3 py-2 bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-gray-700"
                   >
                     <option value="" disabled>Seleccione una opción</option>
@@ -1120,25 +1120,25 @@ const setFormasPagoGlobal = (nuevasFormas) => {
         )}
         {!esSoloLectura && !yaEsAlumnoEnEstaEscuela && (
           <button onClick={grabar} type="button" className="btn btn-primary" style={{ padding: '10px 20px', backgroundColor: '#007bff', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>
-            {isEditMode 
-              ? 'Guardar Cambios Totales' 
+            {isEditMode
+              ? 'Guardar Cambios Totales'
               : (esPersonaExistente ? 'Vincular y Matricular Alumno' : 'Registrar Persona Completa')
             }
           </button>
         )}
       </div>
 
-    </div>  
+    </div>
   );
 };
 
 const styles = {
-  subTab: { 
+  subTab: {
     flex: '1 1 0%', minWidth: 'max-content', padding: '10px 14px', borderRadius: '6px',
     backgroundColor: '#e5e7eb', color: '#374151', fontSize: '13px', fontWeight: '500',
     border: 'none', cursor: 'pointer', textAlign: 'center'
   },
-  activeSubTab: { 
+  activeSubTab: {
     flex: '1 1 0%', minWidth: 'max-content', padding: '10px 14px', borderRadius: '6px',
     backgroundColor: '#2563eb', color: '#ffffff', fontSize: '13px', fontWeight: '600',
     border: 'none', cursor: 'pointer', textAlign: 'center'

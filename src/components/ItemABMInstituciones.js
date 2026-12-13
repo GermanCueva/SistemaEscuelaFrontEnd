@@ -15,6 +15,7 @@ const INITIAL_FORM_STATE = {
   provincia: '',
   pais: '',
   correo: '',
+  clave_aplicacion_email: '',
   telefono: '',
   apoderado: '',
   logo: null
@@ -107,17 +108,18 @@ export const ABMEntidadesEducativas = () => {
     setPreviewUrl('');
   };
 
-  const handleEdit = (inst) => {
-    setSelectedInst({
-      ...inst,
-      direccion: inst.direccion || inst.domicilio || '',
-      correo: inst.correo || inst.email || '',
-      cp: inst.cp || inst.codigo_postal || '',
-      pais: inst.pais || inst.id_pais || ''
-    });
-    setLogoFile(null);
-    setPreviewUrl('');
-  };
+const handleEdit = (inst) => {
+  setSelectedInst({
+    ...inst,
+    direccion: inst.direccion || inst.domicilio || '',
+    correo: inst.correo || inst.email || '',
+    clave_aplicacion_email: '',
+    cp: inst.cp || inst.codigo_postal || '',
+    pais: inst.pais || inst.id_pais || ''
+  });
+  setLogoFile(null);
+  setPreviewUrl('');
+};
 
   const handleDelete = async (inst) => {
   const id = inst.identidadeducativa || inst.id_establecimiento;
@@ -196,9 +198,12 @@ const handleSubmit = async (e) => {
   logoFinal = dataImg.url || dataImg.imagenUrl || dataImg.ruta || dataImg;
 }
 
+  const claveLimpia = (selectedInst.clave_aplicacion_email || '').replace(/\s+/g, '').trim();
+
     // 2. Enviamos los datos como JSON normal a POST / PUT
     const payload = {
       ...selectedInst,
+      clave_aplicacion_email: claveLimpia || null,
       logo: logoFinal
     };
 
@@ -533,7 +538,7 @@ const getLogoUrl = (logoPath) => {
           {/* CONTACTO */}
           <div className="space-y-4 pt-4 border-t">
             <h4 className="text-xs font-bold text-indigo-600 uppercase tracking-wider">Contacto y Representante</h4>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Correo Electrónico</label>
                 <input
@@ -541,6 +546,21 @@ const getLogoUrl = (logoPath) => {
                   name="correo"
                   value={selectedInst.correo || ''}
                   onChange={handleInputChange}
+                  className="w-full border rounded-lg p-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Clave de Aplicación (Gmail)
+                </label>
+                <input
+                  type="password"
+                  name="clave_aplicacion_email"
+                  value={selectedInst.clave_aplicacion_email || ''}
+                  onChange={handleInputChange}
+                  placeholder="16 caracteres"
+                  autoComplete="new-password"
                   className="w-full border rounded-lg p-2 text-sm"
                 />
               </div>

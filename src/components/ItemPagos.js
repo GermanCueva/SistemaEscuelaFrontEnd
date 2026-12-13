@@ -230,10 +230,18 @@ const ItemPagos = () => {
         // Si la entidad educativa es 1, omitir los medios con id_medio_pago 1, 3 y 4
        // console.log(idEntidad) cambios
           if (Number(idEntidad) === 1) {
-            const omitidos = [1, 3, 4];
-            const mediosFiltrados = Array.isArray(dataMedios)
-              ? dataMedios.filter(m => !omitidos.includes(Number(m.id_medio_pago)))
+            const omitidos = [1];
+
+            let mediosFiltrados = dataMedios.filter(
+    (m) => String(m.se_muestra_alta_manual ?? '').trim().toUpperCase() === 'S'
+  );
+
+             mediosFiltrados = Array.isArray(mediosFiltrados)
+              ? mediosFiltrados.filter(m => !omitidos.includes(Number(m.id_medio_pago)))
               : [];
+
+
+
             setMediosPago(mediosFiltrados);
           } else {
             setMediosPago(Array.isArray(dataMedios) ? dataMedios : []);

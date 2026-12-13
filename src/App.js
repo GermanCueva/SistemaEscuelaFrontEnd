@@ -17,20 +17,19 @@ import ItemGeneracionDebito from "./components/ItemGeneracionDebito";
 import ItemGestionPagoMasivo from "./components/ItemGestionPagoMasivo";
 import ItemGenerarCargosAlumnos from "./components/ItemGenerarCargosAlumnos";
 import ItemActualizarImporteCuotas from "./components/ItemActualizarImporteCuotas";
-import ABMUsuarios from  "./components/ItemABMUsuarios";
+import ABMUsuarios from "./components/ItemABMUsuarios";
 import ItemTutorMisAlumnos from "./components/ItemTutorMisAlumnos";
 import ItemPerfilUsuario from "./components/ItemPerfilUsuario";
 import ItemSeleccionInstitucion from "./components/ItemSeleccionInstitucion";
 import { ABMEntidadesEducativas } from "./components/ItemABMInstituciones";
 import { ABMParametros } from "./components/ItemABMParametros";
 import ItemReportes from "./components/ItemReportes";
-import { InstitutionProvider } from './context/InstitutionContext';
+import { InstitutionProvider } from "./context/InstitutionContext";
 import { useAuth } from "./context/AuthContext";
 import { ItemABMAnios } from "./components/ItemABMAnios";
 import { ABMDivisiones } from "./components/ItemABMDivisiones";
 import { ABMGrados } from "./components/ItemABMGrados";
 import { ItemABMNiveles } from "./components/ItemABMNiveles";
-
 
 import "./App.css";
 
@@ -55,11 +54,11 @@ function App() {
   useEffect(() => {
     let meta = document.querySelector("meta[name='viewport']");
     if (!meta) {
-      meta = document.createElement('meta');
-      meta.name = 'viewport';
-      document.getElementsByTagName('head')[0].appendChild(meta);
+      meta = document.createElement("meta");
+      meta.name = "viewport";
+      document.getElementsByTagName("head")[0].appendChild(meta);
     }
-    meta.content = 'width=device-width, initial-scale=1.0';
+    meta.content = "width=device-width, initial-scale=1.0";
   }, []);
 
   // Cerrar menú al hacer clic fuera del componente
@@ -163,11 +162,18 @@ function App() {
 
   const getImageUrl = (path) => {
     if (!path) return "";
-    if (path.startsWith("http://") || path.startsWith("https://")) return path;
+    if (path.startsWith("http://") || path.startsWith("https://")) {
+      return encodeURI(path);
+    }
     const baseUrl = process.env.REACT_APP_API_URL || "http://localhost:8080";
     const cleanPath = path.startsWith("/") ? path : `/${path}`;
-    return `${baseUrl}${cleanPath}`;
+    return encodeURI(`${baseUrl}${cleanPath}`);
   };
+
+  const srcLogoEscuela =
+    !escuelaInfo.logo || escuelaInfo.logo === logo
+      ? logo
+      : getImageUrl(escuelaInfo.logo);
 
   const formatNombreUsuario = () => {
     if (!user) return "Usuario";
@@ -182,15 +188,13 @@ function App() {
     /* Se quitan paddings laterales exteriores para permitir ancho 100% real */
     <div className="w-full min-h-screen overflow-x-hidden bg-slate-50">
       <div className="min-h-screen flex flex-col text-gray-800 font-sans">
-        
         {/* HEADER RESPONSIVE 100% ANCHO */}
         <header className="bg-[#8a909c] text-white shadow-md relative z-20 px-4 py-3 sm:px-6 w-full">
           <div className="w-full flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
-            
             {/* Logo */}
             <div className="flex items-center">
               <img
-                src={escuelaInfo.logo}
+                src={srcLogoEscuela}
                 className="h-12 w-auto max-h-16 object-contain"
                 alt="logo"
               />
@@ -230,7 +234,10 @@ function App() {
                   {menuOpen && (
                     <div className="absolute right-0 mt-2 w-64 bg-white text-gray-800 rounded-lg shadow-xl border border-gray-200 z-50 py-1">
                       <div className="px-4 py-2.5 border-b border-gray-100 text-xs text-gray-500">
-                        Usuario: <span className="font-semibold text-gray-800 block truncate">{formatNombreUsuario()}</span>
+                        Usuario:{" "}
+                        <span className="font-semibold text-gray-800 block truncate">
+                          {formatNombreUsuario()}
+                        </span>
                       </div>
 
                       <button
@@ -290,93 +297,100 @@ function App() {
             )}
           </div>
         </header>
-<InstitutionProvider>
-        {/* CONTENIDO PRINCIPAL */}
-{/* El fondo (w-full) ocupa el 100%, pero el contenido interno se reduce al 92% gracias al 4% de margen interno a cada lado */}
-        <main className="flex-1 w-full px-[4%] py-4">            
-          <Routes>
-            {/* LOGIN */}
-            <Route
-              path="/login"
-              element={isAuth ? <Navigate to="/" replace /> : <Login />}
-            />
+        <InstitutionProvider>
+          {/* CONTENIDO PRINCIPAL */}
+          {/* El fondo (w-full) ocupa el 100%, pero el contenido interno se reduce al 92% gracias al 4% de margen interno a cada lado */}
+          <main className="flex-1 w-full px-[4%] py-4">
+            <Routes>
+              {/* LOGIN */}
+              <Route
+                path="/login"
+                element={isAuth ? <Navigate to="/" replace /> : <Login />}
+              />
 
-            {/* SELECCIÓN DE INSTITUCIÓN (solo si pertenece a más de una) */}
-            <Route
-              path="/seleccionar-institucion"
-              element={
-                !isAuth ? (
-                  <Navigate to="/login" replace />
-                ) : (user?.entidades?.length || 0) > 1 ? (
-                  <ItemSeleccionInstitucion />
-                ) : (
-                  <Navigate to="/" replace />
-                )
-              }
-            />
+              {/* SELECCIÓN DE INSTITUCIÓN (solo si pertenece a más de una) */}
+              <Route
+                path="/seleccionar-institucion"
+                element={
+                  !isAuth ? (
+                    <Navigate to="/login" replace />
+                  ) : (user?.entidades?.length || 0) > 1 ? (
+                    <ItemSeleccionInstitucion />
+                  ) : (
+                    <Navigate to="/" replace />
+                  )
+                }
+              />
 
-            {/* RUTAS PROTEGIDAS */}
-            <Route
-              path="/"
-              element={
-                !isAuth ? (
-                  <Navigate to="/login" replace />
-                ) : requiereSeleccionInstitucion ? (
-                  <Navigate to="/seleccionar-institucion" replace />
-                ) : (
-                  <Home />
-                )
-              }
-            >
-              <Route index element={<div className="text-xl font-bold text-gray-700 text-center py-6">Sistema de Gestión de Escuelas</div>} />
+              {/* RUTAS PROTEGIDAS */}
+              <Route
+                path="/"
+                element={
+                  !isAuth ? (
+                    <Navigate to="/login" replace />
+                  ) : requiereSeleccionInstitucion ? (
+                    <Navigate to="/seleccionar-institucion" replace />
+                  ) : (
+                    <Home />
+                  )
+                }
+              >
+                <Route
+                  index
+                  element={
+                    <div className="text-xl font-bold text-gray-700 text-center py-6">
+                      Sistema de Gestión de Escuelas
+                    </div>
+                  }
+                />
 
-              <Route path="personas">
-                <Route path="abm" element={<ItemListContainerPersona />} />
-                <Route path="alumnos" element={<ItemListContainerAlumnos />} />
-                <Route path="tutores" element={<ItemListContainerTutores />} />
-                <Route path="alta" element={<ItemPersonaDetail />} />
-                <Route path=":id" element={<ItemPersonaDetail />} />
-              </Route>
-
-              <Route path="gestion">
-                <Route path="cargos" element={<ItemGenerarCargosAlumnos />} />
-                <Route path="pagosmanual" element={<ItemListContainerAlumnosPagos />} />
-                <Route path="pagosmasiva" element={<ItemGestionPagoMasivo />} />
-                <Route path="actualizarimporte" element={<ItemActualizarImporteCuotas />} />
-                <Route path="generacionarchivosdebito" element={<ItemGeneracionDebito />} />
-                <Route path="SaldoAlumno/:id_alumno" element={<ItemPagos />} />
-              </Route>
-
-              <Route path="administracion">
-                <Route path="instituciones" element={<ABMEntidadesEducativas />} />
-                <Route path="usuarios" element={<ABMUsuarios />} />
-                <Route path="parametros" element={<ABMParametros />} />
-
-                {/* 🔹 Rutas de Académica */}
-                <Route path="academica">
-                  <Route path="niveles" element={<ItemABMNiveles />} />
-                  <Route path="grados" element={<ABMGrados />} />
-                  <Route path="divisiones" element={<ABMDivisiones />} />
-                  <Route path="anios" element={<ItemABMAnios />} />
+                <Route path="personas">
+                  <Route path="abm" element={<ItemListContainerPersona />} />
+                  <Route path="alumnos" element={<ItemListContainerAlumnos />} />
+                  <Route path="tutores" element={<ItemListContainerTutores />} />
+                  <Route path="alta" element={<ItemPersonaDetail />} />
+                  <Route path=":id" element={<ItemPersonaDetail />} />
                 </Route>
 
-                <Route path="cargos" element={<GestionPagos />} />
-                <Route path="pagosmanual" element={<ItemListContainerAlumnosPagos />} />
-                <Route path="pagosmasiva" element={<ItemGestionPagoMasivo />} />
-                <Route path="actualizarimporte" element={<GestionPagos />} />
-                <Route path="generacionarchivosdebito" element={<ItemGeneracionDebito />} />
+                <Route path="gestion">
+                  <Route path="cargos" element={<ItemGenerarCargosAlumnos />} />
+                  <Route path="pagosmanual" element={<ItemListContainerAlumnosPagos />} />
+                  <Route path="pagosmasiva" element={<ItemGestionPagoMasivo />} />
+                  <Route path="actualizarimporte" element={<ItemActualizarImporteCuotas />} />
+                  <Route path="generacionarchivosdebito" element={<ItemGeneracionDebito />} />
+                  <Route path="SaldoAlumno/:id_alumno" element={<ItemPagos />} />
+                </Route>
+
+                <Route path="administracion">
+                  <Route path="instituciones" element={<ABMEntidadesEducativas />} />
+                  <Route path="usuarios" element={<ABMUsuarios />} />
+                  <Route path="parametros" element={<ABMParametros />} />
+
+                  {/* 🔹 Rutas de Académica */}
+                  <Route path="academica">
+                    <Route path="niveles" element={<ItemABMNiveles />} />
+                    <Route path="grados" element={<ABMGrados />} />
+                    <Route path="divisiones" element={<ABMDivisiones />} />
+                    <Route path="anios" element={<ItemABMAnios />} />
+                  </Route>
+
+                  <Route path="cargos" element={<GestionPagos />} />
+                  <Route path="pagosmanual" element={<ItemListContainerAlumnosPagos />} />
+                  <Route path="pagosmasiva" element={<ItemGestionPagoMasivo />} />
+                  <Route path="actualizarimporte" element={<GestionPagos />} />
+                  <Route path="generacionarchivosdebito" element={<ItemGeneracionDebito />} />
+                </Route>
+
+                <Route path="perfil" element={<ItemPerfilUsuario />} />
+                <Route path="tutor" element={<ItemTutorMisAlumnos />} />
+                <Route path="reportes" element={<ItemReportes />} />
+                <Route path="admin" element={<div>Contenido Admin</div>} />
               </Route>
 
-              <Route path="perfil" element={<ItemPerfilUsuario />} />
-              <Route path="tutor" element={<ItemTutorMisAlumnos />} />
-              <Route path="reportes" element={<ItemReportes />} />
-              <Route path="admin" element={<div>Contenido Admin</div>} />
-            </Route>
-
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </main>
-</InstitutionProvider>
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </main>
+        </InstitutionProvider>
         <ToastContainer />
       </div>
     </div>
