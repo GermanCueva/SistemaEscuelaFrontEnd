@@ -6,6 +6,96 @@ import { saveAs } from 'file-saver';
 import { avisar } from '../utils/notificaciones';
 import { useAuth } from '../context/AuthContext';
 
+
+const formatearConceptoPago = (row = {}) => {
+  const textoFuente = String(
+    row.anio_cuota || row.concepto || row.descripcion || ''
+  ).trim();
+  const cuotaRaw = String(row.cuota ?? '').trim();
+  const anio =
+    (textoFuente.match(/\b(20\d{2})\b/) ||
+      String(row.anio ?? '').match(/\b(20\d{2})\b/))?.[1] || '';
+
+  const matchFraccion = `${textoFuente} ${cuotaRaw}`.match(
+    /(?:cuota\s*)?(\d{1,2})\s*(?:de|\/)\s*(\d{1,2})\b/i
+  );
+
+  if (/inscr/i.test(textoFuente)) {
+    const base = `Pago de Inscripcion Anual ${anio ? ` ${anio}` : ''}`;
+    if (matchFraccion) {
+      return `${base} Cuota ${Number(matchFraccion[1])} de ${Number(matchFraccion[2])}`;
+    }
+    return `Pago de Inscripción Anual ${anio}`.trim();
+  }
+
+  if (/material/i.test(textoFuente)) {
+    const base = `Pago de Materiales${anio ? ` ${anio}` : ''}`;
+    if (matchFraccion) {
+      return `${base} Cuota ${Number(matchFraccion[1])} de ${Number(matchFraccion[2])}`;
+    }
+    return `Pago de Materiales ${anio}`.trim();
+  }
+
+  return `Pago de cuota ${String(row.cuota).slice(0, 2).padStart(2, '0')}/${row.anio}`;
+};
+
+const resolverPeriodoFactura = (row = {}) => {
+  const cuotaRaw = String(row.cuota ?? '').trim();
+  const anioRaw = String(row.anio ?? '').trim();
+  const texto = String(row.anio_cuota || row.concepto || row.descripcion || '').trim();
+
+  const matchSlash = (cuotaRaw || texto).match(/\b(0?[1-9]|1[0-2])\s*[/-]\s*(20\d{2})\b/);
+  const digitosCuota = cuotaRaw.replace(/\D/g, '');
+
+  let mes = matchSlash ? Number(matchSlash[1]) : null;
+  let anio = matchSlash ? Number(matchSlash[2]) : null;
+
+  if (!mes && digitosCuota) {
+    if (digitosCuota.length === 6) {
+      const primeros2 = Number(digitosCuota.slice(0, 2));
+      const ultimos2 = Number(digitosCuota.slice(-2));
+      if (primeros2 >= 1 && primeros2 <= 12) mes = primeros2;
+      else if (ultimos2 >= 1 && ultimos2 <= 12) mes = ultimos2;
+    } else {
+      const candidato = Number(digitosCuota.slice(0, 2));
+      if (candidato >= 1 && candidato <= 12) mes = candidato;
+    }
+  }
+
+  if (!mes && texto) {
+    const mNum = texto.match(/(?:cuota|mes)\s*0?([1-9]|1[0-2])\b/i);
+    if (mNum) mes = Number(mNum[1]);
+  }
+
+  if (!anio) {
+    const anioTexto = (anioRaw.match(/\b(20\d{2})\b/) || texto.match(/\b(20\d{2})\b/))?.[1];
+    if (anioTexto) anio = Number(anioTexto);
+  }
+
+  const fechaBase = row.fecha_transaccion ? new Date(row.fecha_transaccion) : null;
+  const fechaValida = fechaBase && !Number.isNaN(fechaBase.getTime());
+  const anioFinal = anio || (fechaValida ? fechaBase.getUTCFullYear() : new Date().getUTCFullYear());
+
+  if (mes && mes >= 1 && mes <= 12) {
+    const mesPad = String(mes).padStart(2, '0');
+    return {
+      desde: `01/${mesPad}/${anioFinal}`,
+      hasta: `30/${mesPad}/${anioFinal}`
+    };
+  }
+
+  if (!fechaValida) return { desde: '', hasta: '' };
+
+  const dInicio = new Date(Date.UTC(fechaBase.getUTCFullYear(), fechaBase.getUTCMonth(), 1));
+  const dFin = new Date(Date.UTC(fechaBase.getUTCFullYear(), fechaBase.getUTCMonth(), 30));
+
+  return {
+    desde: dInicio.toLocaleDateString('es-AR', { timeZone: 'UTC' }),
+    hasta: dFin.toLocaleDateString('es-AR', { timeZone: 'UTC' })
+  };
+};
+
+
 // Función helper para consultar AFIP/ARCA y construir la URL oficial del QR
 const obtenerDatosAfipYQr = async (row) => {
   const token = localStorage.getItem("token");
@@ -281,8 +371,35 @@ const ItemPagos = () => {
     return movimientos.length > 0 && Boolean(movimientos[0]?.id_alumno_cc || movimientos[0]?.id_transaccion_cc);
   }, [movimientos]);
 
+
+  const calcularSaldoPendienteCuota = (row) => {
+  if (!row) return 0;
+
+  const claveCuota = row.anio_cuota || row.concepto || row.cuota;
+  const movimientosMismaCuota = movimientos.filter((m) => {
+    if (m.id_estado_cuota === 4) return false; // ignorar rechazos si tuvieran importe
+    if (row.id_alumno_cc && m.id_alumno_cc) {
+      return m.id_alumno_cc === row.id_alumno_cc;
+    }
+    return (m.anio_cuota || m.concepto || m.cuota) === claveCuota;
+  });
+
+  if (movimientosMismaCuota.length > 0) {
+    const suma = movimientosMismaCuota.reduce(
+      (acc, m) => acc + (Number(m.importe) || 0),
+      0
+    );
+    return Math.max(0, Number(suma.toFixed(2)));
+  }
+
+  const fallback = saldoPorCuotaMap[claveCuota] ?? row.saldocuota ?? row.importe ?? 0;
+  return Math.max(0, Number(Number(fallback).toFixed(2)));
+};
+
   // Acción al presionar la lupa: Carga los datos y muestra el formulario
   const handlePagarOEditar = (row) => {
+    const saldoPendiente = calcularSaldoPendienteCuota(row);
+    
     setPagoForm({
       id_alumno_cc: row.id_alumno_cc,
       concepto: row.anio_cuota || row.concepto || '',
@@ -292,7 +409,8 @@ const ItemPagos = () => {
       nroComprobante: '',
       nroLote: '',
       nroAutorizacion: '',
-      importe: Math.abs(Number(row.importe)) || ''
+      //importe: Math.abs(Number(row.importe)) || ''
+      importe: saldoPendiente > 0 ? saldoPendiente : '',
     });
 
     setMostrarFormulario(true);
@@ -347,14 +465,33 @@ const ItemPagos = () => {
     }
 
     // Validar si el sistema no permite pagos parciales
-    const filaSeleccionada = movimientos.find(m => m.id_alumno_cc === pagoForm.id_alumno_cc) || movimientos[0];
+ /*   const filaSeleccionada = movimientos.find(m => m.id_alumno_cc === pagoForm.id_alumno_cc) || movimientos[0];
     if (!permitePagosParciales) {
       const importeOriginal = Math.abs(Number(filaSeleccionada?.importe || 0));
       if (Number(pagoForm.importe) !== importeOriginal) {
         avisar.advertencia(`El sistema no permite pagos parciales. Debe abonar la cuota completa ($ ${importeOriginal}).`);
         return;
       }
-    }
+    }*/
+
+      const filaSeleccionada =
+  movimientos.find((m) => m.id_alumno_cc === pagoForm.id_alumno_cc) || movimientos[0];
+const saldoPendienteCuota = calcularSaldoPendienteCuota(filaSeleccionada);
+const montoIngresado = Number(pagoForm.importe);
+
+if (!permitePagosParciales && montoIngresado !== saldoPendienteCuota) {
+  avisar.advertencia(
+    `El sistema no permite pagos parciales. Debe abonar el saldo pendiente ($ ${saldoPendienteCuota}).`
+  );
+  return;
+}
+
+if (permitePagosParciales && montoIngresado > saldoPendienteCuota) {
+  avisar.advertencia(
+    `El importe no puede superar el saldo pendiente de la cuota ($ ${saldoPendienteCuota}).`
+  );
+  return;
+}
 
     if (esPosnet) {
       if (!pagoForm.tarjeta || !pagoForm.tarjeta.trim()) {
@@ -438,6 +575,8 @@ const ItemPagos = () => {
 
   const handleDescargarPDF = async (row) => {
 
+    const periodoCalculado = resolverPeriodoFactura(row);
+
     const token = localStorage.getItem("token");
     const afipResult = await obtenerDatosAfipYQr(row);
     const codigoCbte = Number(afipResult.datosArca.CbteTipo);
@@ -471,24 +610,33 @@ const ItemPagos = () => {
         ingresosBrutos: row.ingresos_brutos,
         inicioActividades: row.inicio_actividades
       },
-      periodo: {
-        desde: row.fecha_transaccion 
+/*periodo: {
+        desde: row.fecha_transaccion
           ? (() => {
               const d = new Date(row.fecha_transaccion);
               d.setUTCDate(1);
               return d.toLocaleDateString('es-AR', { timeZone: 'UTC' });
             })()
           : '',
-        hasta: row.fecha_transaccion 
+        hasta: row.fecha_transaccion
           ? (() => {
               const d = new Date(row.fecha_transaccion);
               d.setUTCDate(30);
               return d.toLocaleDateString('es-AR', { timeZone: 'UTC' });
             })()
           : '',
-        vencimientoPago: row.fecha_transaccion 
-          ? new Date(row.fecha_transaccion).toLocaleDateString('es-AR', { timeZone: 'UTC' }) 
-          : '',
+        vencimientoPago: new Date().toLocaleDateString('es-AR', { timeZone: 'UTC' }),
+        concepto: (() => {
+          const anioCuota = row.anio_cuota || '';
+          if (anioCuota.includes('Inscripci')) return anioCuota.substring(0, 30);
+          if (anioCuota.includes('Material')) return anioCuota.substring(0, 23);
+          return `${row.cuota}/${row.anio}`;
+        })()
+      },*/
+      periodo: {
+        desde: periodoCalculado.desde,
+        hasta: periodoCalculado.hasta,
+        vencimientoPago: new Date().toLocaleDateString('es-AR', { timeZone: 'UTC' }),
         concepto: (() => {
           const anioCuota = row.anio_cuota || '';
           if (anioCuota.includes('Inscripci')) return anioCuota.substring(0, 30);
@@ -501,8 +649,15 @@ const ItemPagos = () => {
         tipoDoc: afipResult.datosArca.docTipoReceptor || (row.cuil_tutor ? 'CUIL' : 'DNI'),
         razonSocial: row.persona_allegada,
         condicionIva: row.condicion_iva || 'Consumidor Final',
-        domicilio: row.direccion_alumno || '',
-        condicionVenta: 'Contado'
+      domicilio: [
+        row.direccion_alumno || '',
+        row.direccion_piso || row.piso ? `Piso ${row.direccion_piso || row.piso}` : '',
+        row.direccion_depto || row.depto ? `Depto ${row.direccion_depto || row.depto}` : ''
+      ]
+        .map((s) => String(s).trim())
+        .filter(Boolean)
+        .join(' '),        
+      condicionVenta: 'Contado'
       },
       items: [
         {
@@ -631,11 +786,7 @@ const ItemPagos = () => {
                     </td>                  
                     <td className="p-2 border-r border-gray-200 font-medium whitespace-nowrap">
                       {row.importe < 0
-                        ? /inscr/i.test(row.anio_cuota)
-                          ? `Pago de Inscripción Anual ${row.anio_cuota?.match(/\d{4}/)?.[0] || ''}`
-                          : /materiales/i.test(row.anio_cuota)
-                          ? `Pago de Materiales ${row.anio_cuota?.match(/\d{4}/)?.[0] || ''}`
-                          : `Pago de cuota ${String(row.cuota).slice(0, 2).padStart(2, '0')}/${row.anio}`
+                        ? formatearConceptoPago(row)
                         : (row.anio_cuota || row.concepto)}
                     </td>
                     <td className="p-2 border-r border-gray-200 font-mono">$ {row.importe}</td>

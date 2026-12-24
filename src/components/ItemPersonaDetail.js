@@ -561,7 +561,12 @@ const setFormasPagoGlobal = (nuevasFormas) => {
           return;
       }
 
-      const esAlumno = String(pers.es_alumno).toUpperCase() === 'S' || pers.es_alumno === true || pers.es_alumno === 1 || Boolean(pers.legajo);
+      //const esAlumno = String(pers.es_alumno).toUpperCase() === 'S' || pers.es_alumno === true || pers.es_alumno === 1 || Boolean(pers.legajo);
+      const esAlumno =
+        hasAlumnoRecord ||
+        ['S', 'SI', 'TRUE', '1'].includes(
+          String(pers.es_alumno ?? '').trim().toUpperCase()
+        );
 
       if (emailError || phoneError) {
         notificar("⚠️ Error: Corrige los errores de formato (Email o Teléfono) antes de guardar.", 'error');

@@ -80,7 +80,7 @@ const ItemAfectacionDebito = () => {
       // ENDPOINT
       // ==========================================
       const endpoint =
-        "http://localhost:8080/api/archivos-debito/procesar";
+        `${process.env.REACT_APP_API_URL}/api/archivos-debito/procesar`;
 
       // ==========================================
       // FORM DATA
